@@ -36,6 +36,8 @@ class ObservationUnitPropertyDao {
 
         fun getAllRangeId(context: Context, studyId: Int): Array<Int> {
 
+            getSortedIdsFromPropertyTable(context, studyId)?.let { return it }
+
             getSortedObservationUnitData(context, studyId)?.use { cursor ->
                 val ids = mutableListOf<Int>()
                 while (cursor.moveToNext()) {
@@ -48,6 +50,61 @@ class ObservationUnitPropertyDao {
             }
 
             return emptyArray()
+        }
+
+        /**
+         * Sorts the ids using the ObservationUnitProperty table switchField already built for the
+         * current field, instead of re-pivoting every plot x attribute value (which ANRs on large fields).
+         * Returns null when the table doesn't match the study so the caller can use the full query.
+         */
+        private fun getSortedIdsFromPropertyTable(context: Context, studyId: Int): Array<Int>? = withDatabase { db ->
+
+            try {
+
+                // an attribute named "id" shadows the unit id column, CREATE TABLE AS renames ours to id:N
+                val hasShadowedId = db.rawQuery("PRAGMA table_info($sObservationUnitPropertyViewName)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var shadowed = cursor.count == 0
+                    while (!shadowed && cursor.moveToNext()) {
+                        shadowed = cursor.getString(nameIndex).startsWith("id:", ignoreCase = true)
+                    }
+                    shadowed
+                }
+
+                if (hasShadowedId) return@withDatabase null
+
+                val unitCount = db.rawQuery(
+                    "SELECT COUNT(*) FROM ${ObservationUnit.tableName} WHERE ${Study.FK} = ?",
+                    arrayOf(studyId.toString())
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+
+                val orderByClause = getSortOrderClause(context, studyId.toString()) ?: ""
+
+                val ids = db.rawQuery(
+                    """
+                        SELECT id FROM $sObservationUnitPropertyViewName
+                        WHERE id IN (SELECT ${ObservationUnit.PK} FROM ${ObservationUnit.tableName} WHERE ${Study.FK} = ?)
+                        $orderByClause
+                    """.trimIndent(),
+                    arrayOf(studyId.toString())
+                ).use { cursor ->
+                    val ids = mutableListOf<Int>()
+                    while (cursor.moveToNext()) {
+                        ids.add(cursor.getInt(0))
+                    }
+                    ids
+                }
+
+                // table is for another field or is missing units, use the full query
+                if (ids.isEmpty() || ids.size != unitCount) null else ids.toTypedArray()
+
+            } catch (e: Exception) {
+
+                // e.g. a sort column added after the table was built
+                Log.w("ObsUnitPropertyDao", "Falling back to full range id query", e)
+
+                null
+            }
         }
 
         fun getRangeFromId(firstName: String, secondName: String, uniqueName: String, id: Int): RangeObject = withDatabase { db ->
