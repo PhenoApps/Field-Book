@@ -29,6 +29,7 @@ import javax.inject.Inject
  * - Ensures sample traits are loaded before creating observations
  * - Only adds observations for fields whose names match sample CSV file names
  * - Observation timestamps are randomized over the last three months
+ * - Date traits (e.g. flowering) record the date of their observation's timestamp
  * - Keyboard-like traits (numeric, text, disease rating) use random values from their layout options
  * - Height and lodging are drawn together so they correlate at [HEIGHT_LODGING_CORRELATION]
  * - Media traits (photo, audio) use artificial filenames without creating actual files
@@ -149,14 +150,15 @@ class SampleDataGenerator @Inject constructor(
 
                 for (trait in traits) {
 
-                    val value = if (Random.nextDouble() < NA_CHANCE) "NA"
-                    else correlatedValue(trait, heightScore, lodgingScore) ?: generateValue(trait) ?: continue
-
                     val randomEpoch = Random.nextLong(epochThreeMonthsAgo, epochNow)
                     val timestamp = OffsetDateTime.ofInstant(
                         Instant.ofEpochSecond(randomEpoch),
                         ZoneId.systemDefault()
                     )
+
+                    val value = if (Random.nextDouble() < NA_CHANCE) "NA"
+                    else correlatedValue(trait, heightScore, lodgingScore)
+                        ?: generateValue(trait, timestamp) ?: continue
 
                     observations.add(
                         ObservationDao.NewObservation(
@@ -300,9 +302,11 @@ class SampleDataGenerator @Inject constructor(
 
     /**
      * Generates an artificial observation value appropriate for the given trait format.
+     * [timestamp] is when the observation is recorded as collected; date traits take their value
+     * from it, as a date recorded in the field would be the day it was collected.
      * Returns null for formats where artificial values would not be meaningful (location, gnss, etc.).
      */
-    private fun generateValue(trait: TraitObject): String? {
+    private fun generateValue(trait: TraitObject, timestamp: OffsetDateTime): String? {
         return when (trait.format) {
 
             "numeric" -> {
@@ -350,10 +354,7 @@ class SampleDataGenerator @Inject constructor(
 
             "counter" -> Random.nextInt(1, 31).toString()
 
-            "date" -> {
-                val daysBack = Random.nextInt(0, 91)
-                OffsetDateTime.now().minusDays(daysBack.toLong()).toLocalDate().toString()
-            }
+            "date" -> timestamp.toLocalDate().toString()
 
             "photo" -> {
                 // Artificial filename — no actual image file is created
