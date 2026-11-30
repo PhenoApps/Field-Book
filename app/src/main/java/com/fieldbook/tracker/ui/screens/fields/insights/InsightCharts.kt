@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +65,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.fieldbook.tracker.R
 import com.fieldbook.tracker.insights.AxisDomain
 import com.fieldbook.tracker.insights.LinearFit
 import com.fieldbook.tracker.insights.SummaryStats
@@ -88,14 +94,25 @@ private val barCorner = 4.dp
 // Layout pieces
 // ---------------------------------------------------------------------------------------------
 
-/** A card holding one view of the data. */
+/**
+ * A card holding one view of the data.
+ *
+ * [settings], when given, are the choices that change this card. A small icon by the title opens
+ * them inside the card, above what they change, so the effect of each change stays in view.
+ * [settingsOpen] opens them from the start, for a card that has nothing to show until a choice
+ * is made.
+ */
 @Composable
 fun InsightSection(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    settings: (@Composable ColumnScope.() -> Unit)? = null,
+    settingsOpen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var showSettings by rememberSaveable { mutableStateOf(settingsOpen) }
+
     CardView(modifier = modifier) {
         Column(
             modifier = Modifier
@@ -103,22 +120,67 @@ fun InsightSection(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column {
-                Text(
-                    text = title,
-                    style = AppTheme.typography.titleStyle,
-                    color = AppTheme.colors.text.primary
-                )
-                subtitle?.let {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = it,
-                        style = AppTheme.typography.bodyStyle,
-                        color = AppTheme.colors.text.secondary
+                        text = title,
+                        style = AppTheme.typography.titleStyle,
+                        color = AppTheme.colors.text.primary
                     )
+                    subtitle?.let {
+                        Text(
+                            text = it,
+                            style = AppTheme.typography.bodyStyle,
+                            color = AppTheme.colors.text.secondary
+                        )
+                    }
                 }
+                if (settings != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    SettingsToggle(open = showSettings) { showSettings = !showSettings }
+                }
+            }
+            if (settings != null && showSettings) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = settings
+                )
+                HorizontalDivider(color = LocalInsightColors.current.gridline)
             }
             content()
         }
+    }
+}
+
+/**
+ * The icon that opens a card's settings, tinted while they are open. Sized to the title's line
+ * rather than to a full touch target, so the title row keeps its height.
+ */
+@Composable
+private fun SettingsToggle(open: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_nav_drawer_settings),
+            contentDescription = stringResource(R.string.field_insights_card_settings),
+            modifier = Modifier.size(20.dp),
+            tint = if (open) AppTheme.colors.interactive.accent else AppTheme.colors.surface.iconTint
+        )
+    }
+}
+
+/** A setting's choices under its label, as the dropdowns carry theirs. */
+@Composable
+fun SettingsChoice(label: String, content: @Composable () -> Unit) {
+    Column {
+        Text(text = label, style = axisTextStyle())
+        content()
     }
 }
 

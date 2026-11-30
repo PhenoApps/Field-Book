@@ -36,6 +36,7 @@ import com.fieldbook.tracker.R
 import com.fieldbook.tracker.database.viewmodels.FieldInsightsUiState
 import com.fieldbook.tracker.database.viewmodels.FieldInsightsViewModel
 import com.fieldbook.tracker.insights.FieldInsightsData
+import com.fieldbook.tracker.insights.InsightSettings
 import com.fieldbook.tracker.insights.InsightTrait
 import com.fieldbook.tracker.insights.InsightTraitKind
 import com.fieldbook.tracker.ui.components.appBar.AppBar
@@ -58,6 +59,7 @@ fun FieldInsightsScreen(
     onBack: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val palette = rememberInsightColors()
 
     LaunchedEffect(fieldId) {
@@ -105,7 +107,7 @@ fun FieldInsightsScreen(
                         if (state.data.observations.isEmpty() && state.data.naObservations.isEmpty()) {
                             InsightMessage(stringResource(R.string.field_insights_no_data))
                         } else {
-                            FieldInsightsContent(state.data)
+                            FieldInsightsContent(state.data, settings, viewModel::updateSettings)
                         }
                     }
                 }
@@ -116,11 +118,16 @@ fun FieldInsightsScreen(
 
 /**
  * Tabs over one loaded field. The selected trait is shared by the tabs that chart one trait, so
- * moving between them keeps looking at the same thing.
+ * moving between them keeps looking at the same thing. [settings] are the cards' own settings,
+ * saved for every field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FieldInsightsContent(data: FieldInsightsData) {
+private fun FieldInsightsContent(
+    data: FieldInsightsData,
+    settings: InsightSettings,
+    onSettingsChange: (InsightSettings) -> Unit
+) {
 
     // The pager holds which tab is showing, so swiping and the tab row stay in step; its state
     // is saved, so the tab survives rotation.
@@ -137,8 +144,6 @@ private fun FieldInsightsContent(data: FieldInsightsData) {
     var progressAllTraits by rememberSaveable { mutableStateOf(true) }
     var pairFirstId by rememberSaveable { mutableStateOf<String?>(null) }
     var pairSecondId by rememberSaveable { mutableStateOf<String?>(null) }
-    var rowAttribute by rememberSaveable { mutableStateOf(data.defaultRowAttribute) }
-    var columnAttribute by rememberSaveable { mutableStateOf(data.defaultColumnAttribute) }
 
     val trait = data.trait(traitId) ?: data.traits.first()
     val relationshipPair = pairFirstId?.let { first -> pairSecondId?.let { second -> first to second } }
@@ -214,22 +219,18 @@ private fun FieldInsightsContent(data: FieldInsightsData) {
                 InsightTab.MAP -> FieldMapTab(
                     data = data,
                     trait = trait,
-                    rowAttribute = rowAttribute,
-                    columnAttribute = columnAttribute,
+                    settings = settings,
+                    onSettingsChange = onSettingsChange,
                     onTraitChange = {
                         traitId = it.id
-                    },
-                    onRowAttributeChange = {
-                        rowAttribute = it
-                    },
-                    onColumnAttributeChange = {
-                        columnAttribute = it
                     }
                 )
 
                 InsightTab.COMPARE -> CompareTab(
                     data = data,
                     trait = trait,
+                    sort = settings.groupSort,
+                    onSortChange = { onSettingsChange(settings.copy(groupSort = it)) },
                     onTraitChange = {
                         traitId = it.id
                     }

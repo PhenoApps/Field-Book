@@ -41,6 +41,7 @@ import com.fieldbook.tracker.insights.AxisDomain
 import com.fieldbook.tracker.insights.FieldInsightsData
 import com.fieldbook.tracker.insights.GroupCategoryCounts
 import com.fieldbook.tracker.insights.GroupNumericSummary
+import com.fieldbook.tracker.insights.GroupSort
 import com.fieldbook.tracker.insights.InsightObservation
 import com.fieldbook.tracker.insights.InsightStats
 import com.fieldbook.tracker.insights.InsightTrait
@@ -66,16 +67,17 @@ private enum class GroupingKind { ATTRIBUTE, COLLECTOR, DAY }
 
 private data class Grouping(val key: String, val label: String, val kind: GroupingKind)
 
-private enum class GroupSort { VALUE, NAME }
-
 /**
  * One trait split by a grouping: a field attribute such as rep or entry, who collected it, or
- * which day. Shows whether the groups really differ, and by how much.
+ * which day. Shows whether the groups really differ, and by how much. The groups' order is the
+ * comparison card's own setting.
  */
 @Composable
 fun CompareTab(
     data: FieldInsightsData,
     trait: InsightTrait,
+    sort: GroupSort,
+    onSortChange: (GroupSort) -> Unit,
     onTraitChange: (InsightTrait) -> Unit
 ) {
     val collectorLabel = stringResource(R.string.field_insights_group_collector)
@@ -98,8 +100,6 @@ fun CompareTab(
             }?.key ?: groupings.first().key
         )
     }
-    var sort by rememberSaveable { mutableStateOf(GroupSort.VALUE) }
-
     val grouping = groupings.firstOrNull { it.key == groupingKey } ?: groupings.first()
 
     val groupOf: (InsightObservation) -> String? = remember(data, grouping, unknownCollector) {
@@ -128,24 +128,16 @@ fun CompareTab(
                 onSelect = { groupingKey = it.key },
                 modifier = Modifier.fillMaxWidth()
             )
-            ChoiceChips(
-                options = listOf(
-                    GroupSort.VALUE to stringResource(R.string.field_insights_sort_value),
-                    GroupSort.NAME to stringResource(R.string.field_insights_sort_name)
-                ),
-                selected = sort,
-                onSelect = { sort = it }
-            )
         }
 
         val observations = data.observationsByTrait[trait.id].orEmpty()
 
         when (trait.kind) {
             InsightTraitKind.NUMERIC, InsightTraitKind.DATE ->
-                NumericComparison(trait, grouping, observations, groupOf, sort)
+                NumericComparison(trait, grouping, observations, groupOf, sort, onSortChange)
 
             InsightTraitKind.CATEGORICAL ->
-                CategoricalComparison(trait, grouping, observations, groupOf, sort)
+                CategoricalComparison(trait, grouping, observations, groupOf, sort, onSortChange)
 
             InsightTraitKind.OTHER ->
                 InsightMessage(stringResource(R.string.field_insights_not_chartable))
@@ -159,7 +151,8 @@ private fun NumericComparison(
     grouping: Grouping,
     observations: List<InsightObservation>,
     groupOf: (InsightObservation) -> String?,
-    sort: GroupSort
+    sort: GroupSort,
+    onSortChange: (GroupSort) -> Unit
 ) {
     val resources = LocalResources.current
     val format = { value: Double -> InsightFormat.traitValue(trait, value) }
@@ -211,7 +204,8 @@ private fun NumericComparison(
                         InsightFormat.percent(it * 100),
                         trait.name
                     )
-                }
+                },
+                settings = { SortSetting(sort, onSortChange) }
             ) {
                 AxisHeader(domain, format)
 
@@ -238,6 +232,21 @@ private fun NumericComparison(
                 }
             }
         }
+    }
+}
+
+/** The comparison card's setting: the order of its groups. */
+@Composable
+private fun SortSetting(sort: GroupSort, onSortChange: (GroupSort) -> Unit) {
+    SettingsChoice(stringResource(R.string.field_insights_sort_by)) {
+        ChoiceChips(
+            options = listOf(
+                GroupSort.VALUE to stringResource(R.string.field_insights_sort_value),
+                GroupSort.NAME to stringResource(R.string.field_insights_sort_name)
+            ),
+            selected = sort,
+            onSelect = onSortChange
+        )
     }
 }
 
@@ -325,7 +334,8 @@ private fun CategoricalComparison(
     grouping: Grouping,
     observations: List<InsightObservation>,
     groupOf: (InsightObservation) -> String?,
-    sort: GroupSort
+    sort: GroupSort,
+    onSortChange: (GroupSort) -> Unit
 ) {
     val resources = LocalResources.current
     val other = stringResource(R.string.field_insights_other)
@@ -372,7 +382,8 @@ private fun CategoricalComparison(
 
         item {
             InsightSection(
-                title = stringResource(R.string.field_insights_compare_title, trait.name, grouping.label)
+                title = stringResource(R.string.field_insights_compare_title, trait.name, grouping.label),
+                settings = { SortSetting(sort, onSortChange) }
             ) {
                 SwatchLegend(
                     colors.order.filterNot(colors::isOther).map { LegendItem(it, colors.colorOf(it)) } +

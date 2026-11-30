@@ -392,6 +392,9 @@
     <string name="field_insights_group_day">Collection day</string>
     <string name="field_insights_sort_value">Value</string>
     <string name="field_insights_sort_name">Name</string>
+    <string name="field_insights_card_settings">Settings</string>
+    <string name="field_insights_map_color">Color by</string>
+    <string name="field_insights_sort_by">Sort by</string>
     <string name="field_insights_compare_title">%1$s by %2$s</string>
     <string name="field_insights_compare_explained">%1$s explains %2$s of the variation in %3$s</string>
     <string name="field_insights_compare_no_groups">No values could be grouped by %1$s.</string>

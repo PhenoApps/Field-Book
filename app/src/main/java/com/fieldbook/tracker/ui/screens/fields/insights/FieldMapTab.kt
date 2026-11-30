@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,7 +43,9 @@ import com.fieldbook.tracker.insights.FieldGrid
 import com.fieldbook.tracker.insights.FieldInsightsData
 import com.fieldbook.tracker.insights.InsightStats
 import com.fieldbook.tracker.insights.InsightTrait
+import com.fieldbook.tracker.insights.InsightSettings
 import com.fieldbook.tracker.insights.InsightTraitKind
+import com.fieldbook.tracker.insights.MapColorMode
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -63,8 +64,6 @@ private val maxCell = 44.dp
 private val cellGap = 1.dp
 private val labelGap = 4.dp
 
-private enum class MapColorMode { VALUE, DEVIATION }
-
 /** How a trait paints the map: a color per plot, the plot's value as text, and a legend. */
 private class MapPaint(
     val colorOf: (String) -> Color?,
@@ -75,19 +74,18 @@ private class MapPaint(
 /**
  * The trait laid out as the field is planted, so gradients across the field show up as gradients
  * on screen. Numeric traits also get their mean along each row and column.
+ *
+ * The rows, columns and coloring are the map card's own settings, kept in [settings].
  */
 @Composable
 fun FieldMapTab(
     data: FieldInsightsData,
     trait: InsightTrait,
-    rowAttribute: String?,
-    columnAttribute: String?,
-    onTraitChange: (InsightTrait) -> Unit,
-    onRowAttributeChange: (String) -> Unit,
-    onColumnAttributeChange: (String) -> Unit
+    settings: InsightSettings,
+    onSettingsChange: (InsightSettings) -> Unit,
+    onTraitChange: (InsightTrait) -> Unit
 ) {
-    var mode by rememberSaveable { mutableStateOf(MapColorMode.VALUE) }
-    val none = stringResource(R.string.field_insights_none)
+    val (rowAttribute, columnAttribute) = remember(settings, data) { settings.mapAttributesFor(data) }
 
     val grid = remember(data, rowAttribute, columnAttribute) {
         if (rowAttribute == null || columnAttribute == null || rowAttribute == columnAttribute) null
@@ -98,112 +96,171 @@ fun FieldMapTab(
         )
     }
 
+    // Why the map can't be drawn, when it can't. The map card still shows, with its settings
+    // open, so the rows and columns can be changed until it can.
+    val problem = when {
+        grid == null -> stringResource(R.string.field_insights_map_choose_layout)
+        grid.rows.toLong() * grid.columns > MAX_GRID_CELLS || max(grid.rows, grid.columns) > MAX_GRID_SIDE ->
+            stringResource(R.string.field_insights_map_too_large, grid.rows, grid.columns)
+        else -> null
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
 
         FilterRow {
             TraitDropdown(data.traits, trait, onTraitChange, Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightDropdown(
-                    label = stringResource(R.string.field_insights_map_rows),
-                    selectedText = rowAttribute ?: none,
-                    options = data.attributeNames,
-                    optionText = { it },
-                    onSelect = onRowAttributeChange,
-                    modifier = Modifier.weight(1f)
-                )
-                InsightDropdown(
-                    label = stringResource(R.string.field_insights_map_columns),
-                    selectedText = columnAttribute ?: none,
-                    options = data.attributeNames,
-                    optionText = { it },
-                    onSelect = onColumnAttributeChange,
-                    modifier = Modifier.weight(1f)
-                )
-            }
         }
 
-        when {
-            data.attributeNames.isEmpty() -> InsightMessage(stringResource(R.string.field_insights_map_no_attributes))
-            grid == null || rowAttribute == null || columnAttribute == null ->
-                InsightMessage(stringResource(R.string.field_insights_map_choose_layout))
-            grid.rows.toLong() * grid.columns > MAX_GRID_CELLS || max(grid.rows, grid.columns) > MAX_GRID_SIDE ->
-                InsightMessage(stringResource(R.string.field_insights_map_too_large, grid.rows, grid.columns))
-            else -> FieldMapContent(data, trait, grid, rowAttribute, columnAttribute, mode) { mode = it }
+        if (data.attributeNames.isEmpty()) {
+            InsightMessage(stringResource(R.string.field_insights_map_no_attributes))
+        } else {
+            FieldMapContent(
+                data = data,
+                trait = trait,
+                grid = grid?.takeIf { problem == null },
+                problem = problem,
+                rowAttribute = rowAttribute,
+                columnAttribute = columnAttribute,
+                settings = settings,
+                onSettingsChange = onSettingsChange
+            )
         }
     }
 }
 
+/** The map card's settings: which attributes lay out the field, and how the plots are colored. */
+@Composable
+private fun MapSettings(
+    data: FieldInsightsData,
+    trait: InsightTrait,
+    rowAttribute: String?,
+    columnAttribute: String?,
+    settings: InsightSettings,
+    onSettingsChange: (InsightSettings) -> Unit
+) {
+    val none = stringResource(R.string.field_insights_none)
+
+    // Picking the attribute the other side already uses swaps the two, rather than leaving both
+    // sides on one attribute with no grid to draw. Both are saved, so the pair stays as shown.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        InsightDropdown(
+            label = stringResource(R.string.field_insights_map_rows),
+            selectedText = rowAttribute ?: none,
+            options = data.attributeNames,
+            optionText = { it },
+            onSelect = { picked ->
+                onSettingsChange(
+                    settings.copy(
+                        rowAttribute = picked,
+                        columnAttribute = if (picked == columnAttribute) rowAttribute else columnAttribute
+                    )
+                )
+            },
+            modifier = Modifier.weight(1f)
+        )
+        InsightDropdown(
+            label = stringResource(R.string.field_insights_map_columns),
+            selectedText = columnAttribute ?: none,
+            options = data.attributeNames,
+            optionText = { it },
+            onSelect = { picked ->
+                onSettingsChange(
+                    settings.copy(
+                        columnAttribute = picked,
+                        rowAttribute = if (picked == rowAttribute) columnAttribute else rowAttribute
+                    )
+                )
+            },
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    // Categories always take their own colors, so only numbers and dates have a choice.
+    if (trait.kind.isQuantitative) {
+        SettingsChoice(stringResource(R.string.field_insights_map_color)) {
+            ChoiceChips(
+                options = listOf(
+                    MapColorMode.VALUE to stringResource(R.string.field_insights_map_mode_value),
+                    MapColorMode.DEVIATION to stringResource(R.string.field_insights_map_mode_deviation)
+                ),
+                selected = settings.mapColorMode,
+                onSelect = { onSettingsChange(settings.copy(mapColorMode = it)) }
+            )
+        }
+    }
+}
+
+/** The map card, then the row and column profiles. [grid] is null while [problem] says why. */
 @Composable
 private fun FieldMapContent(
     data: FieldInsightsData,
     trait: InsightTrait,
-    grid: FieldGrid,
-    rowAttribute: String,
-    columnAttribute: String,
-    mode: MapColorMode,
-    onModeChange: (MapColorMode) -> Unit
+    grid: FieldGrid?,
+    problem: String?,
+    rowAttribute: String?,
+    columnAttribute: String?,
+    settings: InsightSettings,
+    onSettingsChange: (InsightSettings) -> Unit
 ) {
     val resources = LocalResources.current
-    val paint = mapPaint(data, trait, mode)
+    val paint = mapPaint(data, trait, settings.mapColorMode)
     var selected by remember(grid, trait.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val selection = rememberChartSelection(grid to trait.id)
 
     val values = data.plotNumeric[trait.id].orEmpty()
-    val rowProfile = remember(grid, values) { InsightStats.profile(grid, values, byRow = true) }
-    val columnProfile = remember(grid, values) { InsightStats.profile(grid, values, byRow = false) }
+    val rowProfile = remember(grid, values) { grid?.let { InsightStats.profile(it, values, byRow = true) }.orEmpty() }
+    val columnProfile = remember(grid, values) { grid?.let { InsightStats.profile(it, values, byRow = false) }.orEmpty() }
 
     LazyColumn(contentPadding = PaddingValues(8.dp)) {
 
-        item {
-            InsightSection(title = stringResource(R.string.field_insights_tab_map)) {
-                paint.legend()
-                HeatGrid(
-                    grid = grid,
-                    colorOf = paint.colorOf,
-                    selected = selected,
-                    onSelect = { cell ->
-                        selected = cell
-                        val unit = cell?.let { (row, column) -> grid.unitAt(row, column) }
-                        selection.report(
-                            cell?.let { (row, column) ->
-                                unit?.let {
-                                    resources.getString(
-                                        R.string.field_insights_cell_readout,
-                                        it,
-                                        paint.valueOf(it),
-                                        rowAttribute,
-                                        grid.rowLabels[row],
-                                        columnAttribute,
-                                        grid.columnLabels[column]
-                                    )
+        // Keyed, so the card keeps its settings open while the map comes and goes underneath.
+        item(key = "map") {
+            InsightSection(
+                title = stringResource(R.string.field_insights_tab_map),
+                settings = {
+                    MapSettings(data, trait, rowAttribute, columnAttribute, settings, onSettingsChange)
+                },
+                settingsOpen = grid == null
+            ) {
+                if (grid == null || rowAttribute == null || columnAttribute == null) {
+                    InsightNote(problem.orEmpty())
+                } else {
+                    paint.legend()
+                    HeatGrid(
+                        grid = grid,
+                        colorOf = paint.colorOf,
+                        selected = selected,
+                        onSelect = { cell ->
+                            selected = cell
+                            val unit = cell?.let { (row, column) -> grid.unitAt(row, column) }
+                            selection.report(
+                                cell?.let { (row, column) ->
+                                    unit?.let {
+                                        resources.getString(
+                                            R.string.field_insights_cell_readout,
+                                            it,
+                                            paint.valueOf(it),
+                                            rowAttribute,
+                                            grid.rowLabels[row],
+                                            columnAttribute,
+                                            grid.columnLabels[column]
+                                        )
+                                    }
                                 }
-                            }
+                            )
+                        }
+                    )
+                    ChartReadout(selection.readout)
+                    if (grid.unplaced > 0) {
+                        InsightNote(
+                            stringResource(R.string.field_insights_map_unplaced, InsightFormat.count(grid.unplaced))
                         )
                     }
-                )
-                ChartReadout(selection.readout)
-                if (grid.unplaced > 0) {
-                    InsightNote(
-                        stringResource(R.string.field_insights_map_unplaced, InsightFormat.count(grid.unplaced))
-                    )
-                }
-
-                // The coloring only changes this map, so its switch lives here rather than with
-                // the filters that scope the whole tab.
-                if (trait.kind.isQuantitative) {
-                    ChoiceChips(
-                        options = listOf(
-                            MapColorMode.VALUE to stringResource(R.string.field_insights_map_mode_value),
-                            MapColorMode.DEVIATION to stringResource(R.string.field_insights_map_mode_deviation)
-                        ),
-                        selected = mode,
-                        onSelect = onModeChange
-                    )
                 }
             }
         }
 
-        if (trait.kind.isQuantitative) {
+        if (grid != null && rowAttribute != null && columnAttribute != null && trait.kind.isQuantitative) {
             listOf(
                 rowAttribute to rowProfile,
                 columnAttribute to columnProfile

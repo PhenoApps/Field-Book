@@ -146,6 +146,12 @@ public class GeneralKeys {
     public static final String TRAIT_DETAIL_OPTIONS_COLLAPSED = "TRAIT_DETAIL_OPTIONS_COLLAPSED";
     public static final String TRAIT_DETAIL_DATA_COLLAPSED = "TRAIT_DETAIL_DATA_COLLAPSED";
 
+    // Field insights settings, shared by every field
+    public static final String FIELD_INSIGHTS_MAP_ROW_ATTRIBUTE = "FIELD_INSIGHTS_MAP_ROW_ATTRIBUTE";
+    public static final String FIELD_INSIGHTS_MAP_COLUMN_ATTRIBUTE = "FIELD_INSIGHTS_MAP_COLUMN_ATTRIBUTE";
+    public static final String FIELD_INSIGHTS_MAP_COLOR_MODE = "FIELD_INSIGHTS_MAP_COLOR_MODE";
+    public static final String FIELD_INSIGHTS_COMPARE_SORT = "FIELD_INSIGHTS_COMPARE_SORT";
+
     //Data grid
     //old preference used with only one header
     public static final String DATAGRID_PREFIX_TRAIT = "com.fieldbook.tracker.datagrid.DATAGRID_PREFIX_TRAIT";
