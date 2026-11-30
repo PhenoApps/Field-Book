@@ -71,12 +71,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
+import javax.inject.Singleton;
 
 import dagger.hilt.android.qualifiers.ApplicationContext;
 
 /**
  * All database related functions are here
  */
+@Singleton
 public class DataHelper {
 
     public static final int DATABASE_VERSION = ObservationMediaMigratorVersion21.VERSION;
@@ -85,7 +87,6 @@ public class DataHelper {
     private static final String TAG = "Field Book";
     public static final String TIME_FORMAT_PATTERN = "yyyy-MM-dd HH:mm:ss.SSSZZZZZ";
     private Context context;
-    private SimpleDateFormat timeStamp;
 
     private OpenHelper openHelper;
 
@@ -111,8 +112,6 @@ public class DataHelper {
     private final SpectralRepository proto = new SpectralRepository(spectralDao, protocolDao, deviceDao, uriDao);
     private final SpectralFileProcessor spectralFileProcessor = new SpectralFileProcessor(this, proto);
 
-    private SearchQueryBuilder queryBuilder;
-
     private final GroupDao studyGroupDao = new GroupDao(GroupsTable.Type.STUDY);
 
     @Inject
@@ -124,13 +123,8 @@ public class DataHelper {
 
             preferences = PreferenceManager.getDefaultSharedPreferences(this.context);
 
-            queryBuilder = new SearchQueryBuilder(preferences, this);
-
             openHelper = getSharedOpenHelper(this);
             db = openHelper.getWritableDatabase();
-
-            timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN,
-                    Locale.getDefault());
 
             missingPhoto = BitmapFactory.decodeResource(context.getResources(), R.drawable.trait_photo_missing);
 
@@ -355,7 +349,8 @@ public class DataHelper {
     }
 
     public String getSearchQuery(List<SearchDialogDataModel> dataSet) {
-        return queryBuilder.buildSearchQuery(dataSet);
+        // built per search, the builder caches the current field's id column names
+        return new SearchQueryBuilder(preferences, this).buildSearchQuery(dataSet);
     }
 
     /**
@@ -1235,7 +1230,10 @@ public class DataHelper {
 
         open();
 
-        return StudyDao.Companion.createField(e, timeStamp.format(Calendar.getInstance().getTime()), columns, fromBrapi);
+        String timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN, Locale.getDefault())
+                .format(Calendar.getInstance().getTime());
+
+        return StudyDao.Companion.createField(e, timeStamp, columns, fromBrapi);
     }
 
     public void createFieldData(int studyId, List<String> columns, List<String> data) {
