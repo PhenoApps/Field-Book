@@ -1616,6 +1616,16 @@ public class DataHelper {
             db.rawQuery("PRAGMA foreign_keys=ON;", null).close();
 
             observationVariableAttributeViewCreator.createViews(db);
+
+            //the field table persists between launches, index tables created before the index existed
+            try (Cursor c = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    new String[] { Migrator.sObservationUnitPropertyViewName })) {
+                if (c.moveToFirst()) {
+                    StudyDao.Companion.createObservationUnitPropertyIndex(db);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to index ObservationUnitProperty", e);
+            }
         }
 
         @Override
