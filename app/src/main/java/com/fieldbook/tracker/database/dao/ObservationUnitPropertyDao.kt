@@ -72,6 +72,27 @@ class ObservationUnitPropertyDao {
         }
 
         /**
+         * Returns the ids of the current field's units whose unique id column equals the value.
+         * Lets plot search resolve a unique id with one query instead of loading every plot's range.
+         */
+        fun getIdsByUniqueValue(uniqueName: String, value: String): Set<Int> = withDatabase { db ->
+
+            val column = "\"${uniqueName.replace("\"", "\"\"")}\""
+
+            db.rawQuery(
+                "SELECT id FROM $sObservationUnitPropertyViewName WHERE $column = ?",
+                arrayOf(value)
+            ).use { cursor ->
+                val ids = mutableSetOf<Int>()
+                while (cursor.moveToNext()) {
+                    ids.add(cursor.getInt(0))
+                }
+                ids
+            }
+
+        } ?: emptySet()
+
+        /**
          * Returns all string values for a given column in the observation unit property table.
          */
         fun getObservationUnitPropertyValues(uniqueName: String, column: String, plotId: String): String = withDatabase { db ->

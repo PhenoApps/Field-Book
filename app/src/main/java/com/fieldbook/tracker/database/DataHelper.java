@@ -67,6 +67,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -923,6 +924,16 @@ public class DataHelper {
      * between ranges on screen
      * //TODO add catch here for sqlite error
      */
+    /**
+     * Returns the observation unit ids in the current field whose unique id column equals value.
+     */
+    public Set<Integer> getObservationUnitIdsByUniqueValue(String uniqueName, String value) {
+
+        open();
+
+        return ObservationUnitPropertyDao.Companion.getIdsByUniqueValue(uniqueName, value);
+    }
+
     public RangeObject getRange(String first, String second, String unique, int id) {
 
         open();
