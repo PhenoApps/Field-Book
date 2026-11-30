@@ -213,7 +213,8 @@ class FieldInsightsRepository @Inject constructor(
     /** Labels or values, following the trait's display setting, as the collect screen shows them. */
     private fun categoriesOf(value: String, trait: TraitObject): List<String> = try {
         CategoryJsonUtil.decode(value).mapNotNull { category ->
-            (if (trait.categoryDisplayValue) category.value else category.label) ?: category.value
+            if (trait.categoryDisplayValue) category.value ?: category.label
+            else category.label ?: category.value
         }.ifEmpty { listOf(value) }
     } catch (_: Exception) {
         // Booleans and legacy plain-text categories are not JSON lists.
@@ -227,7 +228,8 @@ class FieldInsightsRepository @Inject constructor(
         return try {
             if (categories.startsWith("[")) {
                 CategoryJsonUtil.decode(categories).mapNotNull { category ->
-                    (if (trait.categoryDisplayValue) category.value else category.label) ?: category.value
+                    if (trait.categoryDisplayValue) category.value ?: category.label
+                    else category.label ?: category.value
                 }
             } else {
                 categories.split("/").map { it.trim() }.filter { it.isNotEmpty() }
