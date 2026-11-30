@@ -89,6 +89,17 @@ public class DataHelper {
 
     private OpenHelper openHelper;
 
+    // one open helper per process, separate helpers each open their own connection to the same
+    // file and block each other on file locks (WAL is disabled), which hangs the main thread
+    private static OpenHelper sharedOpenHelper;
+
+    private static synchronized OpenHelper getSharedOpenHelper(DataHelper helper) {
+        if (sharedOpenHelper == null) {
+            sharedOpenHelper = new OpenHelper(helper);
+        }
+        return sharedOpenHelper;
+    }
+
     private SharedPreferences preferences;
 
     private Bitmap missingPhoto;
@@ -107,13 +118,15 @@ public class DataHelper {
     @Inject
     public DataHelper(@ApplicationContext Context context) {
         try {
-            this.context = context;
+            // the shared open helper outlives callers, don't let it hold an activity
+            Context appContext = context.getApplicationContext();
+            this.context = appContext != null ? appContext : context;
 
-            preferences = PreferenceManager.getDefaultSharedPreferences(context);
+            preferences = PreferenceManager.getDefaultSharedPreferences(this.context);
 
             queryBuilder = new SearchQueryBuilder(preferences, this);
 
-            openHelper = new OpenHelper(this);
+            openHelper = getSharedOpenHelper(this);
             db = openHelper.getWritableDatabase();
 
             timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN,
