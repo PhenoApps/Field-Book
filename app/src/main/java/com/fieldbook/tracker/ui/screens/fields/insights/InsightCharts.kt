@@ -221,13 +221,16 @@ fun InsightNote(text: String) {
     )
 }
 
-/** Holds the filters that scope everything below them on a tab. */
+/**
+ * Holds the filters that scope everything below them on a tab. No padding underneath: the cards
+ * below bring their own, and adding more left a wider gap under the filters than between cards.
+ */
 @Composable
 fun FilterRow(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content
     )
