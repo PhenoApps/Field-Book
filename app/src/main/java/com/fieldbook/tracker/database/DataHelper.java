@@ -925,6 +925,16 @@ public class DataHelper {
      * //TODO add catch here for sqlite error
      */
     /**
+     * For each observation unit in the study, the ids of the given traits that have a value.
+     */
+    public Map<Integer, Set<String>> getCollectedTraitIdsByUnit(int studyId, List<String> traitIds) {
+
+        open();
+
+        return ObservationDao.Companion.getCollectedTraitIdsByUnit(studyId, traitIds);
+    }
+
+    /**
      * Returns the observation unit ids in the current field whose unique id column equals value.
      */
     public Set<Integer> getObservationUnitIdsByUniqueValue(String uniqueName, String value) {
