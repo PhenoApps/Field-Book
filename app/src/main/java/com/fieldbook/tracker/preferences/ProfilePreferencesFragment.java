@@ -58,7 +58,9 @@ public class ProfilePreferencesFragment extends PreferenceFragmentCompat impleme
 
         setPreferencesFromResource(R.xml.preferences_profile, rootKey);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.settings_profile));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.settings_profile));
+        }
 
         profilePerson = findPreference("pref_profile_person");
         if (profilePerson != null) {
