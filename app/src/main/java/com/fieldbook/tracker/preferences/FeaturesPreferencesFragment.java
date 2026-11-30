@@ -25,7 +25,9 @@ public class FeaturesPreferencesFragment extends PreferenceFragmentCompat {
         setPreferencesFromResource(R.xml.preferences_features, rootKey);
         PreferenceManager.setDefaultValues(getActivity(), R.xml.preferences_features, true);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_features_title));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_features_title));
+        }
 
     }
 

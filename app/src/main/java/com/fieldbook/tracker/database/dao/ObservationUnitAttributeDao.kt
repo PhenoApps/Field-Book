@@ -13,12 +13,16 @@ class ObservationUnitAttributeDao {
 
         fun getAllNames(eid: Int): Array<String> = withDatabase { db ->
 
+            // collect the distinct attribute ids first so only the few matching names are sorted,
+            // joining first meant sorting a text row for every plot x attribute value in the field
             val query = """
                 SELECT DISTINCT A.${ObservationUnitAttribute.OBSERVATION_UNIT_ATTRIBUTE_NAME}
                 FROM ${ObservationUnitAttribute.tableName} AS A
-                JOIN ${ObservationUnitValue.tableName} AS V 
-                    ON A.${ObservationUnitAttribute.INTERNAL_ID_OBSERVATION_UNIT_ATTRIBUTE} = V.${ObservationUnitValue.OBSERVATION_UNIT_ATTRIBUTE_DB_ID}
-                WHERE V.${ObservationUnitValue.STUDY_ID} = ?
+                WHERE A.${ObservationUnitAttribute.INTERNAL_ID_OBSERVATION_UNIT_ATTRIBUTE} IN (
+                    SELECT V.${ObservationUnitValue.OBSERVATION_UNIT_ATTRIBUTE_DB_ID}
+                    FROM ${ObservationUnitValue.tableName} AS V
+                    WHERE V.${ObservationUnitValue.STUDY_ID} = ?
+                )
                 ORDER BY A.observation_unit_attribute_name
             """.trimIndent()
 
