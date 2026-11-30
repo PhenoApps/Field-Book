@@ -737,9 +737,13 @@ public class DataHelper {
         return StudyDao.Companion.getAllFieldObjects(sortOrder);
     }
 
+    /**
+     * Loads a study without its trait details. No caller of this overload reads them, and loading
+     * them reads every observation value in the study (FieldDetailFragment loads them itself).
+     */
     public FieldObject getFieldObject(Integer studyId) {
 
-        return getFieldObject(studyId, true);
+        return getFieldObject(studyId, false);
     }
 
     /**
