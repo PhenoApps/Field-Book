@@ -46,7 +46,6 @@ import com.fieldbook.tracker.insights.InsightTrait
 import com.fieldbook.tracker.insights.InsightSettings
 import com.fieldbook.tracker.insights.InsightTraitKind
 import com.fieldbook.tracker.insights.MapColorMode
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -303,8 +302,13 @@ private fun FieldMapContent(
 private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColorMode): MapPaint {
 
     val palette = LocalInsightColors.current
+
+    // Plots left empty and plots recorded as NA share the empty color, as neither has a value to
+    // color by; NA is a recorded observation, so the readout names it rather than calling it empty.
     val noValue = stringResource(R.string.field_insights_no_value)
-    val noValueLegend = LegendItem(noValue, palette.empty, outlined = true)
+    val na = stringResource(R.string.field_insights_na)
+    val naUnits = remember(data, trait.id) { data.naFor(trait.id).mapTo(HashSet()) { it.unitId } }
+    val missing = { unit: String -> if (unit in naUnits) na else noValue }
 
     return when (trait.kind) {
 
@@ -315,7 +319,11 @@ private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColo
             val low = stats?.min ?: 0.0
             val high = stats?.max ?: 0.0
             val mean = stats?.mean ?: 0.0
-            val spread = max(abs(high - mean), abs(low - mean)).takeIf { it > 0.0 } ?: 1.0
+            // Each side of the mean is scaled to its own extreme, so the legend's ends are the
+            // lowest and highest values recorded. Scaling both sides by the farther extreme kept
+            // equal distances equally colored, but stretched the nearer end past anything recorded.
+            val below = (mean - low).takeIf { it > 0.0 } ?: 1.0
+            val above = (high - mean).takeIf { it > 0.0 } ?: 1.0
             val format = { value: Double -> InsightFormat.traitValue(trait, value) }
             val meanLabel = stringResource(R.string.field_insights_mean)
 
@@ -327,23 +335,22 @@ private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColo
                         if (mode == MapColorMode.VALUE) {
                             palette.sequential(if (high == low) 0.5f else ((value - low) / (high - low)).toFloat())
                         } else {
-                            palette.correlation(((value - mean) / spread).toFloat())
+                            palette.correlation(((value - mean) / if (value < mean) below else above).toFloat())
                         }
                     }
                 },
-                valueOf = { unit -> values[unit]?.let(format) ?: noValue },
+                valueOf = { unit -> values[unit]?.let(format) ?: missing(unit) },
                 legend = {
                     if (mode == MapColorMode.VALUE) {
                         GradientLegend(format(low), format(high), palette::sequential)
                     } else {
                         GradientLegend(
-                            startLabel = format(mean - spread),
-                            endLabel = format(mean + spread),
+                            startLabel = format(low),
+                            endLabel = format(high),
                             colorAt = { palette.correlation(it * 2f - 1f) },
                             midLabel = "$meanLabel ${format(mean)}"
                         )
                     }
-                    SwatchLegend(listOf(noValueLegend))
                 }
             )
         }
@@ -364,13 +371,12 @@ private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColo
                 colorOf = { unit ->
                     categories[unit]?.let { if (it.size > 1) palette.ink else colors.colorOf(it.first()) }
                 },
-                valueOf = { unit -> categories[unit]?.joinToString(", ") ?: noValue },
+                valueOf = { unit -> categories[unit]?.joinToString(", ") ?: missing(unit) },
                 legend = {
                     SwatchLegend(
                         colors.order.filterNot(colors::isOther).map { LegendItem(it, colors.colorOf(it)) } +
                                 (if (colors.hasOther) listOf(LegendItem(other, palette.other)) else emptyList()) +
-                                (if (hasMultiple) listOf(LegendItem(multiple, palette.ink)) else emptyList()) +
-                                noValueLegend
+                                (if (hasMultiple) listOf(LegendItem(multiple, palette.ink)) else emptyList())
                     )
                 }
             )
@@ -387,7 +393,7 @@ private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColo
                 colorOf = { unit -> if (unit in covered) palette.series else null },
                 valueOf = { unit -> if (unit in covered) recorded else noValue },
                 legend = {
-                    SwatchLegend(listOf(LegendItem(recorded, palette.series), noValueLegend))
+                    SwatchLegend(listOf(LegendItem(recorded, palette.series)))
                 }
             )
         }
