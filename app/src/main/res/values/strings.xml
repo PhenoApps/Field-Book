@@ -341,6 +341,12 @@
     <string name="field_insights_traits">Traits</string>
     <string name="field_insights_plots_with_data">Entries with data</string>
     <string name="field_insights_plots_filled">Entries with a value</string>
+    <string name="field_insights_trait_averages">Trait averages</string>
+    <string name="field_insights_complete">Complete</string>
+    <plurals name="field_insights_observations_with_na">
+        <item quantity="one">%1$s observation (%2$s NA)</item>
+        <item quantity="other">%1$s observations (%2$s NA)</item>
+    </plurals>
     <string name="field_insights_collection_days">Collection days</string>
     <string name="field_insights_collectors">Collectors</string>
     <string name="field_insights_collector_unknown">Not recorded</string>

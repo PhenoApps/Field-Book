@@ -66,14 +66,15 @@ private fun ProgressCharts(stats: ProgressStats, trait: InsightTrait?) {
     LazyColumn(contentPadding = PaddingValues(8.dp)) {
 
         item {
-            // With one trait the pie is entries with a value; with all of them, it is the share of
-            // every entry and trait pairing that has one.
-            InsightSection(
-                title = stringResource(R.string.field_insights_tab_progress),
-                trailing = { CompletenessPie(if (totalCells == 0) 0f else filled.toFloat() / totalCells, size = 56.dp) }
-            ) {
+            InsightSection(title = stringResource(R.string.field_insights_tab_progress)) {
                 StatTileGrid(
                     listOfNotNull(
+                        // With one trait this is entries with a value; with all of them, it is the
+                        // share of every entry and trait pairing that has one.
+                        StatTile.completeness(
+                            stringResource(R.string.field_insights_complete),
+                            if (totalCells == 0) 0f else filled.toFloat() / totalCells
+                        ),
                         trait?.let {
                             StatTile(
                                 stringResource(R.string.field_insights_plots_filled),

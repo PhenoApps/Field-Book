@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,16 +88,12 @@ private val barCorner = 4.dp
 // Layout pieces
 // ---------------------------------------------------------------------------------------------
 
-/**
- * A card holding one view of the data. [trailing] sits in the top right corner, where the field
- * detail page's trait cards show their completeness.
- */
+/** A card holding one view of the data. */
 @Composable
 fun InsightSection(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     CardView(modifier = modifier) {
@@ -106,24 +103,18 @@ fun InsightSection(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
+            Column {
+                Text(
+                    text = title,
+                    style = AppTheme.typography.titleStyle,
+                    color = AppTheme.colors.text.primary
+                )
+                subtitle?.let {
                     Text(
-                        text = title,
-                        style = AppTheme.typography.titleStyle,
-                        color = AppTheme.colors.text.primary
+                        text = it,
+                        style = AppTheme.typography.bodyStyle,
+                        color = AppTheme.colors.text.secondary
                     )
-                    subtitle?.let {
-                        Text(
-                            text = it,
-                            style = AppTheme.typography.bodyStyle,
-                            color = AppTheme.colors.text.secondary
-                        )
-                    }
-                }
-                trailing?.let {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    it()
                 }
             }
             content()
@@ -131,7 +122,14 @@ fun InsightSection(
     }
 }
 
-data class StatTile(val label: String, val value: String)
+/** A headline number under its label. */
+data class StatTile(val label: String, val value: String) {
+    companion object {
+        /** Completeness as a tile, rather than a pie by the card's title. */
+        fun completeness(label: String, fraction: Float): StatTile =
+            StatTile(label, InsightFormat.percent(fraction.coerceIn(0f, 1f) * 100.0))
+    }
+}
 
 /** Headline numbers, two to a row. */
 @Composable
@@ -144,27 +142,39 @@ fun StatTileGrid(tiles: List<StatTile>, modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 row.forEach { tile ->
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tile.value,
-                            style = AppTheme.typography.titleStyle,
-                            color = AppTheme.colors.text.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = tile.label,
-                            style = AppTheme.typography.bodyStyle,
-                            color = AppTheme.colors.text.secondary
-                        )
-                    }
+                    LabeledValue(tile.label, tile.value, Modifier.weight(1f), large = true)
                 }
                 if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
         }
+    }
+}
+
+/**
+ * A value under its label, both aligned to the start, as the collect screen's summary lays out an
+ * attribute and its value. [large] sets the value as a title, for headline numbers.
+ */
+@Composable
+fun LabeledValue(label: String, value: String, modifier: Modifier = Modifier, large: Boolean = false) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = if (large) AppTheme.typography.bodyStyle else axisTextStyle(),
+            color = AppTheme.colors.text.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = if (large) AppTheme.typography.titleStyle else AppTheme.typography.bodyStyle,
+            color = AppTheme.colors.text.primary,
+            fontWeight = if (large) FontWeight.Bold else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

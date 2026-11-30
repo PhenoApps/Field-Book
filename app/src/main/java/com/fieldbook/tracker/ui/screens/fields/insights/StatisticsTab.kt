@@ -45,17 +45,13 @@ fun StatisticsTab(
             InsightTraitKind.OTHER -> LazyColumn(contentPadding = PaddingValues(8.dp)) {
                 item {
                     val covered = data.recorded(trait.id).mapTo(HashSet()) { it.unitId }.size
-                    InsightSection(
-                        title = stringResource(R.string.field_insights_overview),
-                        trailing = {
-                            CompletenessPie(
-                                if (data.unitIds.isEmpty()) 0f else covered.toFloat() / data.unitIds.size,
-                                size = 56.dp
-                            )
-                        }
-                    ) {
+                    InsightSection(title = stringResource(R.string.field_insights_overview)) {
                         StatTileGrid(
                             listOf(
+                                StatTile.completeness(
+                                    stringResource(R.string.field_insights_complete),
+                                    if (data.unitIds.isEmpty()) 0f else covered.toFloat() / data.unitIds.size
+                                ),
                                 StatTile(
                                     stringResource(R.string.field_insights_plots_with_data),
                                     "${InsightFormat.count(covered)} / ${InsightFormat.count(data.unitIds.size)}"
