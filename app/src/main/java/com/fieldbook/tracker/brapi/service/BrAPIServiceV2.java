@@ -1792,8 +1792,6 @@ public class BrAPIServiceV2 extends AbstractBrAPIService implements BrAPIService
             }
 
             DataHelper.db.endTransaction();
-            dataHelper.close();
-            dataHelper.open();
 
             if (fail) {
                 return new BrapiControllerResponse(false, failMessage);
