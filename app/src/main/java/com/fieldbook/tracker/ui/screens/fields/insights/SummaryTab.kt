@@ -141,8 +141,9 @@ private fun TraitRow(summary: TraitSummary, onClick: () -> Unit) {
 }
 
 /**
- * The overview's tiles. Completeness leads: the same share of entry and trait pairings with a
- * value that Progress shows for all traits.
+ * The overview's tiles: where the field stands. Completeness leads, the same share of entry and
+ * trait pairings recorded that Progress charts over time. How the collection went, its days and
+ * collectors, is left to Progress.
  */
 private class Overview(val tiles: List<StatTile>)
 
@@ -151,8 +152,6 @@ private fun overview(data: FieldInsightsData, resources: Resources): Overview {
     val units = data.unitIds.size
     val recorded = data.recorded(null)
     val coveredUnits = recorded.mapTo(HashSet()) { it.unitId }.size
-    val days = data.observations.mapNotNullTo(HashSet()) { it.collectedOn }.size
-    val collectors = data.observations.mapNotNullTo(HashSet()) { it.collector.ifBlank { null } }.size
     val coverage = (units * data.traits.size).let { total ->
         if (total == 0) 0f else InsightStats.filledCells(recorded).toFloat() / total
     }
@@ -161,13 +160,11 @@ private fun overview(data: FieldInsightsData, resources: Resources): Overview {
         tiles = listOf(
             StatTile.completeness(resources.getString(R.string.field_insights_complete), coverage),
             StatTile(
-                resources.getString(R.string.field_insights_plots_with_data),
+                resources.getString(R.string.field_insights_entries_recorded),
                 "${InsightFormat.count(coveredUnits)} / ${InsightFormat.count(units)}"
             ),
-            StatTile(resources.getString(R.string.field_insights_observations), InsightFormat.count(data.observations.size)),
+            StatTile.observations(resources, data.observations.size, data.naObservations.size),
             StatTile(resources.getString(R.string.field_insights_traits), InsightFormat.count(data.traits.size)),
-            StatTile(resources.getString(R.string.field_insights_collection_days), InsightFormat.count(days)),
-            StatTile(resources.getString(R.string.field_insights_collectors), InsightFormat.count(collectors)),
         )
     )
 }

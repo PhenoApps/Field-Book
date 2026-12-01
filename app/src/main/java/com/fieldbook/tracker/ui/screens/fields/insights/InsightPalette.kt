@@ -183,6 +183,21 @@ object InsightFormat {
 
     fun correlation(r: Double): String = DecimalFormat("0.00").format(r)
 
+    /**
+     * A p-value as the usual significance stars: * below 0.05, ** below 0.01, *** below 0.001.
+     * Null when it reaches none of them.
+     */
+    fun significance(p: Double): String? = when {
+        p < 0.001 -> "***"
+        p < 0.01 -> "**"
+        p < 0.05 -> "*"
+        else -> null
+    }
+
+    /** A p-value with its relation, as "= 0.034" or "< 0.001", to follow a "p". */
+    fun pValue(p: Double): String =
+        if (p < 0.001) "< ${DecimalFormat("0.000").format(0.001)}" else "= ${DecimalFormat("0.000").format(p)}"
+
     fun day(date: LocalDate): String = date.format(dayFormatter)
 
     fun epochDay(value: Double): String = day(LocalDate.ofEpochDay(value.roundToInt().toLong()))

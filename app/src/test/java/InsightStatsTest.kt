@@ -229,6 +229,22 @@ class InsightStatsTest {
     }
 
     @Test
+    fun correlationPValueMatchesStudentsT() {
+        // With 8 degrees of freedom the two-sided p for r = 0.5 is exactly 0.14111328125, and
+        // r = 0.6319 is the 5% critical value found in tables.
+        assertEquals(0.14111328125, InsightStats.correlationPValue(0.5, 10)!!, DELTA)
+        assertEquals(0.05, InsightStats.correlationPValue(0.6319, 10)!!, 1e-4)
+        assertEquals(InsightStats.correlationPValue(0.5, 10)!!, InsightStats.correlationPValue(-0.5, 10)!!, DELTA)
+    }
+
+    @Test
+    fun correlationPValueCoversTheEdges() {
+        assertEquals(1.0, InsightStats.correlationPValue(0.0, 20)!!, DELTA)
+        assertEquals(0.0, InsightStats.correlationPValue(1.0, 20)!!, DELTA)
+        assertNull(InsightStats.correlationPValue(0.9, 2))
+    }
+
+    @Test
     fun categoryAssociationIsOneWhenEachGroupHasItsOwnCategory() {
         val groups = InsightStats.compareCategoryGroups(
             List(5) { "a" to "x" } + List(5) { "b" to "y" }

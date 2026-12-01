@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,8 +37,12 @@ import com.fieldbook.tracker.insights.InsightStats
 import com.fieldbook.tracker.insights.InsightTrait
 import kotlin.math.abs
 
-/** A trait needs this many plot values before it can be correlated at all. */
-private const val MIN_PLOT_VALUES = 3
+/**
+ * A pair of traits needs this many entries measured for both before its correlation is shown. An
+ * r from a handful of entries is mostly noise, yet would be colored as strongly as one from the
+ * whole field. A trait with fewer values than this can't make any pair, so it is left out.
+ */
+private const val MIN_SHARED_PLOTS = 10
 
 /** Wide enough for "-0.00" in the upper triangle's cells. */
 private val minMatrixCell = 36.dp
@@ -57,11 +63,11 @@ fun CorrelationsTab(
     val palette = LocalInsightColors.current
 
     val traits = remember(data) {
-        data.traits.filter { it.kind.isQuantitative && (data.plotNumeric[it.id]?.size ?: 0) >= MIN_PLOT_VALUES }
+        data.traits.filter { it.kind.isQuantitative && (data.plotNumeric[it.id]?.size ?: 0) >= MIN_SHARED_PLOTS }
     }
 
     if (traits.size < 2) {
-        InsightMessage(stringResource(R.string.field_insights_correlations_need_two))
+        InsightMessage(stringResource(R.string.field_insights_correlations_need_two, MIN_SHARED_PLOTS))
         return
     }
 
@@ -73,7 +79,8 @@ fun CorrelationsTab(
     val byPair = remember(pairs) {
         pairs.flatMap { listOf((it.traitA to it.traitB) to it, (it.traitB to it.traitA) to it) }.toMap()
     }
-    val strongest = remember(pairs) { pairs.maxByOrNull { abs(it.r) } }
+    // Opens on the strongest pair that has enough entries, rather than a strong r from a few.
+    val strongest = remember(pairs) { pairs.filter { it.n >= MIN_SHARED_PLOTS }.maxByOrNull { abs(it.r) } }
 
     val traitIds = traits.map { it.id }
     val pair = selectedPair?.takeIf { (first, second) -> first != second && first in traitIds && second in traitIds }
@@ -126,6 +133,7 @@ private fun PairScatter(data: FieldInsightsData, xTrait: InsightTrait, yTrait: I
             stringResource(
                 R.string.field_insights_scatter_subtitle,
                 InsightFormat.correlation(it.r),
+                InsightStats.correlationPValue(it.r, it.n)?.let(InsightFormat::pValue) ?: "–",
                 InsightFormat.count(it.n),
                 InsightFormat.number(it.slope)
             )
@@ -156,9 +164,14 @@ private fun PairScatter(data: FieldInsightsData, xTrait: InsightTrait, yTrait: I
 }
 
 /**
- * Every pair of traits, numbered down the side and numbered and named across the top. Below the
- * diagonal each pair is a colored cell; above it, the same pair carries its r value. Tapping a
- * cell picks that pair for the point cloud: the column's trait across, the row's trait up.
+ * Every pair of traits, numbered down the side and numbered and named across the top. Each pair
+ * sits in two cells, colored by its r: above the diagonal the cell carries r, below it the
+ * correlation's significance in the usual stars, * for p < 0.05, ** for p < 0.01 and *** for
+ * p < 0.001, and nothing when it falls short of all three. A pair with fewer than
+ * [MIN_SHARED_PLOTS] entries is left blank. Tapping a cell picks that pair for the point cloud:
+ * the column's trait across, the row's trait up.
+ *
+ * The matrix is centered in the card while it fits, and scrolls sideways once it doesn't.
  */
 @Composable
 private fun CorrelationMatrix(
@@ -200,88 +213,99 @@ private fun CorrelationMatrix(
         val cell = ((maxWidth - gutter) / count).coerceIn(minMatrixCell, maxMatrixCell)
         val cellPx = with(density) { cell.toPx() }
 
+        // Taken here: the boxes below are layout scopes of their own, which can't reach this one.
+        val cardWidth = maxWidth
+
+        // At least as wide as the card, so a narrow matrix centers in it; a wide one makes this as
+        // wide as itself, and scrolls.
         Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            Canvas(
-                modifier = Modifier
-                    .size(gutter + cell * count, header + cell * count)
-                    .pointerInput(traits, cellPx, gutterPx, headerPx) {
-                        detectTapGestures { position ->
-                            val column = ((position.x - gutterPx) / cellPx).toInt()
-                            val row = ((position.y - headerPx) / cellPx).toInt()
-                            if (position.x >= gutterPx && position.y >= headerPx &&
-                                row in 0 until count && column in 0 until count && row != column
-                            ) {
-                                currentOnSelect(traits[column].id to traits[row].id)
+            Box(modifier = Modifier.widthIn(min = cardWidth), contentAlignment = Alignment.TopCenter) {
+                Canvas(
+                    modifier = Modifier
+                        .size(gutter + cell * count, header + cell * count)
+                        .pointerInput(traits, cellPx, gutterPx, headerPx) {
+                            detectTapGestures { position ->
+                                val column = ((position.x - gutterPx) / cellPx).toInt()
+                                val row = ((position.y - headerPx) / cellPx).toInt()
+                                if (position.x >= gutterPx && position.y >= headerPx &&
+                                    row in 0 until count && column in 0 until count && row != column
+                                ) {
+                                    currentOnSelect(traits[column].id to traits[row].id)
+                                }
+                            }
+                        }
+                ) {
+                    val gap = 1.dp.toPx()
+
+                    columnLabels.forEachIndexed { i, label ->
+
+                        // Rotated a quarter turn back about its own top left corner, a label reads
+                        // bottom to top and starts just above its column.
+                        val pivot = Offset(
+                            gutterPx + i * cellPx + (cellPx - label.size.height) / 2f,
+                            (headerPx - labelGapPx).toFloat()
+                        )
+                        rotate(degrees = -90f, pivot = pivot) {
+                            drawText(label, topLeft = pivot)
+                        }
+                    }
+
+                    rowLabels.forEachIndexed { i, label ->
+                        drawText(
+                            label,
+                            topLeft = Offset(
+                                (gutterPx - labelGapPx - label.size.width).toFloat(),
+                                headerPx + i * cellPx + (cellPx - label.size.height) / 2f
+                            )
+                        )
+                    }
+
+                    for (row in 0 until count) {
+                        for (column in 0 until count) {
+                            val topLeft = Offset(gutterPx + column * cellPx + gap, headerPx + row * cellPx + gap)
+                            val cellSize = Size(cellPx - gap * 2, cellPx - gap * 2)
+                            val correlation = if (row == column) null else correlationOf(traits[column].id, traits[row].id)
+
+                            if (correlation == null) {
+                                drawRect(palette.empty, topLeft, cellSize)
+                                continue
+                            }
+
+                            val shown = correlation.n >= MIN_SHARED_PLOTS
+                            val fill = if (shown) palette.correlation(correlation.r.toFloat()) else palette.empty
+                            drawRect(fill, topLeft, cellSize)
+
+                            val label = when {
+                                !shown -> null
+                                row > column -> InsightStats.correlationPValue(correlation.r, correlation.n)
+                                    ?.let(InsightFormat::significance)
+                                else -> InsightFormat.correlation(correlation.r)
+                            }
+                            if (label != null) {
+                                val text = measurer.measure(label, style.copy(color = palette.onFill(fill)))
+                                drawText(
+                                    text,
+                                    topLeft = Offset(
+                                        topLeft.x + (cellSize.width - text.size.width) / 2f,
+                                        topLeft.y + (cellSize.height - text.size.height) / 2f
+                                    )
+                                )
                             }
                         }
                     }
-            ) {
-                val gap = 1.dp.toPx()
 
-                columnLabels.forEachIndexed { i, label ->
-
-                    // Rotated a quarter turn back about its own top left corner, a label reads
-                    // bottom to top and starts just above its column.
-                    val pivot = Offset(
-                        gutterPx + i * cellPx + (cellPx - label.size.height) / 2f,
-                        (headerPx - labelGapPx).toFloat()
-                    )
-                    rotate(degrees = -90f, pivot = pivot) {
-                        drawText(label, topLeft = pivot)
-                    }
-                }
-
-                rowLabels.forEachIndexed { i, label ->
-                    drawText(
-                        label,
-                        topLeft = Offset(
-                            (gutterPx - labelGapPx - label.size.width).toFloat(),
-                            headerPx + i * cellPx + (cellPx - label.size.height) / 2f
-                        )
-                    )
-                }
-
-                for (row in 0 until count) {
-                    for (column in 0 until count) {
-                        val topLeft = Offset(gutterPx + column * cellPx + gap, headerPx + row * cellPx + gap)
-                        val cellSize = Size(cellPx - gap * 2, cellPx - gap * 2)
-                        val correlation = if (row == column) null else correlationOf(traits[column].id, traits[row].id)
-
-                        if (correlation == null) {
-                            drawRect(palette.empty, topLeft, cellSize)
-                            continue
-                        }
-
-                        val fill = palette.correlation(correlation.r.toFloat())
-                        drawRect(fill, topLeft, cellSize)
-
-                        if (row < column) {
-                            val text = measurer.measure(
-                                InsightFormat.correlation(correlation.r),
-                                style.copy(color = palette.onFill(fill))
-                            )
-                            drawText(
-                                text,
-                                topLeft = Offset(
-                                    topLeft.x + (cellSize.width - text.size.width) / 2f,
-                                    topLeft.y + (cellSize.height - text.size.height) / 2f
-                                )
+                    // The chosen pair sits in two cells, one either side of the diagonal.
+                    val first = traits.indexOfFirst { it.id == selected.first }
+                    val second = traits.indexOfFirst { it.id == selected.second }
+                    if (first >= 0 && second >= 0) {
+                        listOf(second to first, first to second).forEach { (row, column) ->
+                            drawRect(
+                                palette.ink,
+                                Offset(gutterPx + column * cellPx, headerPx + row * cellPx),
+                                Size(cellPx, cellPx),
+                                style = Stroke(width = 2.dp.toPx())
                             )
                         }
-                    }
-                }
-
-                // The chosen pair sits in two cells, one either side of the diagonal.
-                val first = traits.indexOfFirst { it.id == selected.first }
-                val second = traits.indexOfFirst { it.id == selected.second }
-                if (first >= 0 && second >= 0) {
-                    listOf(second to first, first to second).forEach { (row, column) ->
-                        drawRect(
-                            palette.ink,
-                            Offset(gutterPx + column * cellPx, headerPx + row * cellPx),
-                            Size(cellPx, cellPx),
-                            style = Stroke(width = 2.dp.toPx())
-                        )
                     }
                 }
             }

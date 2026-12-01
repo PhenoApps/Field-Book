@@ -53,14 +53,10 @@ fun StatisticsTab(
                                     if (data.unitIds.isEmpty()) 0f else covered.toFloat() / data.unitIds.size
                                 ),
                                 StatTile(
-                                    stringResource(R.string.field_insights_plots_with_data),
+                                    stringResource(R.string.field_insights_entries_recorded),
                                     "${InsightFormat.count(covered)} / ${InsightFormat.count(data.unitIds.size)}"
                                 ),
-                                StatTile(
-                                    stringResource(R.string.field_insights_observations),
-                                    InsightFormat.count(observations.size)
-                                ),
-                                StatTile(stringResource(R.string.field_insights_na), InsightFormat.count(naCount)),
+                                StatTile.observations(LocalResources.current, observations.size, naCount),
                             )
                         )
                         InsightNote(stringResource(R.string.field_insights_not_chartable))
@@ -106,14 +102,12 @@ private fun QuantitativeDistribution(
             InsightSection(title = stringResource(R.string.field_insights_overview)) {
                 StatTileGrid(
                     if (trait.kind == InsightTraitKind.DATE) listOf(
-                        StatTile(stringResource(R.string.field_insights_observations), InsightFormat.count(stats.n)),
-                        StatTile(stringResource(R.string.field_insights_na), InsightFormat.count(naCount)),
+                        StatTile.observations(resources, stats.n, naCount),
                         StatTile(stringResource(R.string.field_insights_median), format(stats.median)),
                         StatTile(stringResource(R.string.field_insights_earliest), format(stats.min)),
                         StatTile(stringResource(R.string.field_insights_latest), format(stats.max)),
                     ) else listOf(
-                        StatTile(stringResource(R.string.field_insights_observations), InsightFormat.count(stats.n)),
-                        StatTile(stringResource(R.string.field_insights_na), InsightFormat.count(naCount)),
+                        StatTile.observations(resources, stats.n, naCount),
                         StatTile(stringResource(R.string.field_insights_mean), format(stats.mean)),
                         StatTile(stringResource(R.string.field_insights_median), format(stats.median)),
                         StatTile(stringResource(R.string.field_insights_sd), InsightFormat.number(stats.sd)),
@@ -189,6 +183,7 @@ private fun QuantitativeDistribution(
                         stringResource(
                             R.string.field_insights_over_time_trend,
                             InsightFormat.correlation(it.r),
+                            InsightStats.correlationPValue(it.r, it.n)?.let(InsightFormat::pValue) ?: "–",
                             InsightFormat.count(it.n),
                             InsightFormat.number(it.slope)
                         )
@@ -259,11 +254,7 @@ private fun CategoricalDistribution(
             InsightSection(title = stringResource(R.string.field_insights_overview)) {
                 StatTileGrid(
                     listOf(
-                        StatTile(
-                            stringResource(R.string.field_insights_observations),
-                            InsightFormat.count(observations.size)
-                        ),
-                        StatTile(stringResource(R.string.field_insights_na), InsightFormat.count(naCount)),
+                        StatTile.observations(LocalResources.current, observations.size, naCount),
                         StatTile(
                             stringResource(R.string.field_insights_categories_used),
                             if (trait.categoryOrder.isEmpty()) InsightFormat.count(counts.size)

@@ -2,15 +2,19 @@ package com.fieldbook.tracker.insights
 
 import java.time.LocalDate
 import java.util.TreeMap
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class SummaryStats(
@@ -363,6 +367,87 @@ object InsightStats {
 
         return GroupComparison(groups, overall, explained, omega)
     }
+
+    /**
+     * The two-sided p-value of a Pearson correlation [r] over [n] pairs: the chance of a
+     * correlation at least this strong if the two were unrelated, from Student's t with n − 2
+     * degrees of freedom. Null below 3 pairs, where there is no spread left to test against.
+     */
+    fun correlationPValue(r: Double, n: Int): Double? {
+
+        if (n < 3) return null
+
+        val clamped = r.coerceIn(-1.0, 1.0)
+        if (abs(clamped) >= 1.0) return 0.0
+
+        // P(|T| > t) for t = r √(df / (1 − r²)) is the regularized incomplete beta function
+        // I(df / (df + t²); df / 2, 1 / 2).
+        val df = n - 2.0
+        val tSquared = clamped * clamped * df / (1 - clamped * clamped)
+
+        return regularizedIncompleteBeta(df / (df + tSquared), df / 2, 0.5).coerceIn(0.0, 1.0)
+    }
+
+    /** I(x; a, b), by its continued fraction on whichever side converges quickly. */
+    private fun regularizedIncompleteBeta(x: Double, a: Double, b: Double): Double {
+
+        if (x <= 0.0) return 0.0
+        if (x >= 1.0) return 1.0
+
+        val front = exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * ln(x) + b * ln(1 - x))
+
+        return if (x < (a + 1) / (a + b + 2)) front * betaContinuedFraction(x, a, b) / a
+        else 1 - front * betaContinuedFraction(1 - x, b, a) / b
+    }
+
+    /** The continued fraction for the incomplete beta function, by Lentz's method. */
+    private fun betaContinuedFraction(x: Double, a: Double, b: Double): Double {
+
+        val tiny = 1e-300
+        fun nonZero(value: Double) = if (abs(value) < tiny) tiny else value
+
+        var c = 1.0
+        var d = 1 / nonZero(1 - (a + b) * x / (a + 1))
+        var h = d
+
+        for (m in 1..300) {
+            val m2 = 2 * m
+
+            val even = m * (b - m) * x / ((a - 1 + m2) * (a + m2))
+            d = 1 / nonZero(1 + even * d)
+            c = nonZero(1 + even / c)
+            h *= d * c
+
+            val odd = -(a + m) * (a + b + m) * x / ((a + m2) * (a + 1 + m2))
+            d = 1 / nonZero(1 + odd * d)
+            c = nonZero(1 + odd / c)
+            val step = d * c
+            h *= step
+
+            if (abs(step - 1) < 1e-12) break
+        }
+
+        return h
+    }
+
+    /** ln Γ(x) for x > 0, by the Lanczos approximation. */
+    private fun lnGamma(x: Double): Double {
+
+        if (x < 0.5) return ln(PI / abs(sin(PI * x))) - lnGamma(1 - x)
+
+        val shifted = x - 1
+        var sum = LANCZOS[0]
+        for (i in 1 until LANCZOS.size) sum += LANCZOS[i] / (shifted + i)
+        val t = shifted + 7.5
+
+        return 0.5 * ln(2 * PI) + (shifted + 0.5) * ln(t) - t + ln(sum)
+    }
+
+    private val LANCZOS = doubleArrayOf(
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+    )
 
     /**
      * How strongly the category depends on the group, from 0 (not at all) to 1 (each group always

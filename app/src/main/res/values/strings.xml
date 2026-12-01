@@ -339,15 +339,18 @@
     <string name="field_insights_overview">Overview</string>
     <string name="field_insights_observations">Observations</string>
     <string name="field_insights_traits">Traits</string>
-    <string name="field_insights_plots_with_data">Entries with data</string>
-    <string name="field_insights_plots_filled">Entries with a value</string>
+    <string name="field_insights_entries_recorded">Entries recorded</string>
+    <string name="field_insights_count_with_na">%1$s (%2$s NA)</string>
     <string name="field_insights_trait_averages">Trait averages</string>
     <string name="field_insights_complete">Complete</string>
     <plurals name="field_insights_observations_with_na">
         <item quantity="one">%1$s observation (%2$s NA)</item>
         <item quantity="other">%1$s observations (%2$s NA)</item>
     </plurals>
+    <string name="field_insights_collection">Collection</string>
     <string name="field_insights_collection_days">Collection days</string>
+    <string name="field_insights_first_collected">First collected</string>
+    <string name="field_insights_last_collected">Last collected</string>
     <string name="field_insights_collectors">Collectors</string>
     <string name="field_insights_collector_unknown">Not recorded</string>
     <string name="field_insights_coverage_over_time">Coverage over time</string>
@@ -370,7 +373,7 @@
     <string name="field_insights_value_readout">%1$s: %2$s observations (%3$s)</string>
     <string name="field_insights_bin_readout">%1$s to %2$s: %3$s observations (%4$s)</string>
     <string name="field_insights_over_time">Values over time</string>
-    <string name="field_insights_over_time_trend">r = %1$s, n = %2$s, slope %3$s per day</string>
+    <string name="field_insights_over_time_trend">r = %1$s, p %2$s, n = %3$s, slope %4$s per day</string>
     <string name="field_insights_timed_readout">Entry %1$s: %2$s, %3$s, %4$s</string>
     <string name="field_insights_counts">Counts</string>
     <string name="field_insights_categories_used">Categories used</string>
@@ -401,10 +404,10 @@
         <item quantity="other">%1$s groups</item>
     </plurals>
     <string name="field_insights_group_readout">n = %1$s, mean %2$s, median %3$s, range %4$s to %5$s</string>
-    <string name="field_insights_correlations_need_two">Correlations need at least two numeric or date traits measured on the same entries.</string>
+    <string name="field_insights_correlations_need_two">Correlations need at least two numeric or date traits, each measured on %1$d or more entries.</string>
     <string name="field_insights_correlation_matrix">Correlation matrix</string>
     <string name="field_insights_scatter_title">%1$s vs. %2$s</string>
-    <string name="field_insights_scatter_subtitle">r = %1$s, n = %2$s, slope %3$s</string>
+    <string name="field_insights_scatter_subtitle">r = %1$s, p %2$s, n = %3$s, slope %4$s</string>
     <string name="field_insights_scatter_readout">Entry %1$s: %2$s %3$s, %4$s %5$s</string>
 
     <!-- Semantic dates -->

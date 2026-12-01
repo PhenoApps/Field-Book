@@ -1,5 +1,6 @@
 package com.fieldbook.tracker.ui.screens.fields.insights
 
+import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -190,6 +191,17 @@ data class StatTile(val label: String, val value: String) {
         /** Completeness as a tile, rather than a pie by the card's title. */
         fun completeness(label: String, fraction: Float): StatTile =
             StatTile(label, InsightFormat.percent(fraction.coerceIn(0f, 1f) * 100.0))
+
+        /**
+         * Observations with their NA count beside them, as "212 (12 NA)": the form every tab
+         * counts observations in. NA is a recorded observation without a value, so it is shown
+         * rather than left out, but kept apart from the values the statistics are built on.
+         */
+        fun observations(resources: Resources, count: Int, na: Int): StatTile =
+            StatTile(
+                resources.getString(R.string.field_insights_observations),
+                resources.getString(R.string.field_insights_count_with_na, InsightFormat.count(count), InsightFormat.count(na))
+            )
     }
 }
 
