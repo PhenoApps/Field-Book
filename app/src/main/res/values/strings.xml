@@ -370,7 +370,7 @@
     <string name="field_insights_value_readout">%1$s: %2$s observations (%3$s)</string>
     <string name="field_insights_bin_readout">%1$s to %2$s: %3$s observations (%4$s)</string>
     <string name="field_insights_over_time">Values over time</string>
-    <string name="field_insights_over_time_trend">Trend %1$s per day, r = %2$s</string>
+    <string name="field_insights_over_time_trend">r = %1$s, n = %2$s, slope %3$s per day</string>
     <string name="field_insights_timed_readout">Entry %1$s: %2$s, %3$s, %4$s</string>
     <string name="field_insights_counts">Counts</string>
     <string name="field_insights_categories_used">Categories used</string>

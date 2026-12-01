@@ -185,10 +185,12 @@ private fun QuantitativeDistribution(
                 InsightSection(
                     title = stringResource(R.string.field_insights_over_time),
                     subtitle = fit?.let {
+                        // Laid out as the Correlations tab's scatter subtitle, with the slope's unit.
                         stringResource(
                             R.string.field_insights_over_time_trend,
-                            (if (it.slope >= 0) "+" else "") + InsightFormat.number(it.slope),
-                            InsightFormat.correlation(it.r)
+                            InsightFormat.correlation(it.r),
+                            InsightFormat.count(it.n),
+                            InsightFormat.number(it.slope)
                         )
                     }
                 ) {
