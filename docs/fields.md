@@ -267,6 +267,26 @@ The <img class="icon" src="_static/icons/home/barley.png"> [Collect](collect.md)
 
 The <img class="icon" src="_static/icons/home/save.png"> [Export](export.md) card will export data that has been collected.
 
-The Data card summarizes data that has been collected for the field.
-For each trait with data, the number of observations and percent of entries with phenotypes is displayed in sub-cards.
-Expanding each sub-card will show a chart with a distribution of the phenotypes.
+The **Insights** card opens a screen for exploring the field's data in more depth.
+Below its title, the card shows how many observations and traits have values, leaving out entries recorded as NA.
+Its tabs show the data in different ways, and can be switched by tapping a tab or swiping sideways:
+
+- **Summary** shows where the field stands: how complete it is, how many entries have been recorded, and how many observations and traits it has.
+Complete is the share of every entry and trait pairing that has been recorded.
+Its **Trait averages** card shows each trait's mean and standard deviation, median date, or most common category, with its number of observations and NAs and how complete it is.
+- **Progress** shows how collection went: the days it took place, who collected, coverage and observations per day over the period, and, when more than one person collected, how much each recorded.
+- **Statistics** summarizes one trait, shows the spread of its values, and plots numeric values against the time they were recorded to reveal drift.
+- **Map** lays the trait out by the field's row and column attributes, with a box plot of the values in each row and column and how much of the trait's variation the rows and the columns each explain.
+Values are shaded light to dark, or, with **Mean scaled**, colored red to green by how far they fall below or above the field mean, with each side scaled to the lowest or highest value recorded.
+The rows, columns, and coloring are chosen with the gear button on the map card.
+- **Variation** ranks every way of grouping the field, by its attributes such as rep or treatment and by collector and collection day, by how much of a trait's variation each one explains.
+The measure allows for the number of groups, so a grouping made of many small groups is not ranked highly by chance.
+Tapping a grouping shows its groups side by side.
+- **Correlations** shows the correlations between numeric traits as a matrix, with the traits numbered and named across the top and numbered down the side.
+The upper half shows each pair's correlation, and the lower half its significance: * for p < 0.05, ** for p < 0.01, and *** for p < 0.001.
+Pairs sharing fewer than 10 entries are left blank, since a correlation from so few is mostly chance.
+Tapping a cell plots that pair of traits against each other below it, with the correlation's p-value.
+
+Values recorded as NA count toward completeness, since the entry was assessed, but are left out of the charts and statistics.
+Tapping a chart shows the values behind the point, bar, cell, or group that was tapped, below the chart.
+On the map and scatter plots, pressing and holding opens a magnifier that follows your finger, and lifting it selects what is at its centre.
