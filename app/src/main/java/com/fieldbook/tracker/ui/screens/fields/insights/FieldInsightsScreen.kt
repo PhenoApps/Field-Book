@@ -48,7 +48,7 @@ enum class InsightTab(@StringRes val title: Int) {
     PROGRESS(R.string.field_insights_tab_progress),
     STATISTICS(R.string.field_insights_tab_statistics),
     MAP(R.string.field_insights_tab_map),
-    COMPARE(R.string.field_insights_tab_compare),
+    VARIATION(R.string.field_insights_tab_variation),
     CORRELATIONS(R.string.field_insights_tab_correlations),
 }
 
@@ -226,7 +226,7 @@ private fun FieldInsightsContent(
                     }
                 )
 
-                InsightTab.COMPARE -> CompareTab(
+                InsightTab.VARIATION -> VariationTab(
                     data = data,
                     trait = trait,
                     sort = settings.groupSort,

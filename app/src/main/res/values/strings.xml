@@ -326,7 +326,7 @@
     <string name="field_insights_tab_progress">Progress</string>
     <string name="field_insights_tab_statistics">Statistics</string>
     <string name="field_insights_tab_map">Map</string>
-    <string name="field_insights_tab_compare">Compare</string>
+    <string name="field_insights_tab_variation">Variation</string>
     <string name="field_insights_tab_correlations">Correlations</string>
     <string name="field_insights_trait">Trait</string>
     <string name="field_insights_all_traits">All traits</string>
@@ -387,7 +387,6 @@
     <string name="field_insights_recorded">Recorded</string>
     <string name="field_insights_values_by">Values by %1$s</string>
     <string name="field_insights_profile_readout">%1$s %2$s: n = %3$s, mean %4$s, median %5$s, range %6$s to %7$s</string>
-    <string name="field_insights_group_by">Group by</string>
     <string name="field_insights_group_collector">Collector</string>
     <string name="field_insights_group_day">Collection day</string>
     <string name="field_insights_sort_value">Value</string>
@@ -395,9 +394,12 @@
     <string name="field_insights_card_settings">Settings</string>
     <string name="field_insights_map_color">Color by</string>
     <string name="field_insights_sort_by">Sort by</string>
-    <string name="field_insights_compare_title">%1$s by %2$s</string>
     <string name="field_insights_compare_explained">%1$s explains %2$s of the variation in %3$s</string>
-    <string name="field_insights_compare_no_groups">No values could be grouped by %1$s.</string>
+    <string name="field_insights_variation_title">Variation explained</string>
+    <plurals name="field_insights_variation_groups">
+        <item quantity="one">%1$s group</item>
+        <item quantity="other">%1$s groups</item>
+    </plurals>
     <string name="field_insights_group_readout">n = %1$s, mean %2$s, median %3$s, range %4$s to %5$s</string>
     <string name="field_insights_correlations_need_two">Correlations need at least two numeric or date traits measured on the same entries.</string>
     <string name="field_insights_correlation_matrix">Correlation matrix</string>

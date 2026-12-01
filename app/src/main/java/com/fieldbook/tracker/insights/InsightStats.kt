@@ -48,7 +48,14 @@ data class GroupComparison(
     val groups: List<GroupNumericSummary>,
     val overall: SummaryStats,
     /** Share of the total variation that lies between groups (eta squared), from 0 to 1. */
-    val varianceExplained: Double?
+    val varianceExplained: Double?,
+    /**
+     * [varianceExplained] adjusted for the number of groups (omega squared), from 0 to 1. Eta
+     * squared grows with every group added, even with no real difference between them, so a
+     * grouping with many small groups looks strong by chance; this comes out near 0 when there
+     * is no effect, so groupings of different sizes can be ranked against each other.
+     */
+    val omegaSquared: Double?
 )
 
 data class GroupCategoryCounts(val group: String, val counts: Map<String, Int>) {
@@ -346,7 +353,47 @@ object InsightStats {
         val betweenSquares = groups.sumOf { it.stats.n * (it.stats.mean - overall.mean).pow(2) }
         val explained = if (groups.size > 1 && totalSquares > 0.0) betweenSquares / totalSquares else null
 
-        return GroupComparison(groups, overall, explained)
+        // Omega squared needs a within-group mean square, so at least one group with a repeat.
+        val k = groups.size
+        val n = values.size
+        val omega = if (k > 1 && n > k && totalSquares > 0.0) {
+            val withinMeanSquare = (totalSquares - betweenSquares) / (n - k)
+            ((betweenSquares - (k - 1) * withinMeanSquare) / (totalSquares + withinMeanSquare)).coerceIn(0.0, 1.0)
+        } else null
+
+        return GroupComparison(groups, overall, explained, omega)
+    }
+
+    /**
+     * How strongly the category depends on the group, from 0 (not at all) to 1 (each group always
+     * the same category): Cramér's V, with Bergsma's bias correction so that a grouping with many
+     * small groups does not come out strong by chance. The categorical counterpart of
+     * [GroupComparison.omegaSquared]. Null with fewer than two groups or two categories.
+     */
+    fun categoryAssociation(groups: List<GroupCategoryCounts>): Double? {
+
+        val categories = groups.flatMap { it.counts.keys }.distinct()
+        val r = groups.size
+        val c = categories.size
+        val n = groups.sumOf { it.total }.toDouble()
+        if (r < 2 || c < 2 || n < 2) return null
+
+        val categoryTotals = categories.associateWith { category -> groups.sumOf { it.counts[category] ?: 0 } }
+
+        var chiSquare = 0.0
+        groups.forEach { group ->
+            categories.forEach { category ->
+                val expected = group.total * categoryTotals.getValue(category) / n
+                if (expected > 0.0) chiSquare += ((group.counts[category] ?: 0) - expected).pow(2) / expected
+            }
+        }
+
+        val phiSquare = max(0.0, chiSquare / n - (r - 1.0) * (c - 1.0) / (n - 1.0))
+        val rows = r - (r - 1.0).pow(2) / (n - 1.0)
+        val columns = c - (c - 1.0).pow(2) / (n - 1.0)
+        val denominator = min(rows - 1.0, columns - 1.0)
+
+        return if (denominator <= 0.0) null else sqrt(phiSquare / denominator).coerceIn(0.0, 1.0)
     }
 
     fun compareCategoryGroups(values: List<Pair<String, String>>): List<GroupCategoryCounts> =

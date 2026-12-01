@@ -271,12 +271,16 @@ The **Insights** card opens a screen for exploring the field's data in more dept
 Below its title, the card shows how many observations and traits have values, leaving out entries recorded as NA.
 Its tabs show the data in different ways, and can be switched by tapping a tab or swiping sideways:
 
-- **Summary** lists headline counts and each trait's coverage, with the field's completeness in the top right corner: the share of every entry and trait pairing that has been recorded, as on the Progress tab.
+- **Summary** lists headline counts, including how complete the field is: the share of every entry and trait pairing that has been recorded, as on the Progress tab.
+Its **Trait averages** card shows each trait's mean and standard deviation, median date, or most common category, with its number of observations and NAs and how complete it is.
 - **Progress** charts coverage and observations per day over the collection period, and observations by collector.
 - **Statistics** summarizes one trait, shows the spread of its values, and plots numeric values against the time they were recorded to reveal drift.
-- **Map** lays the trait out by the field's row and column attributes, with a box plot of the values in each row and column.
-Values are shaded light to dark, or, with **Mean scaled**, colored red to green by how far they fall below or above the field mean.
-- **Compare** splits a trait by an attribute such as rep or entry, by collector, or by collection day, and reports how much of the variation the grouping explains.
+- **Map** lays the trait out by the field's row and column attributes, with a box plot of the values in each row and column and how much of the trait's variation the rows and the columns each explain.
+Values are shaded light to dark, or, with **Mean scaled**, colored red to green by how far they fall below or above the field mean, with each side scaled to the lowest or highest value recorded.
+The rows, columns, and coloring are chosen with the gear button on the map card.
+- **Variation** ranks every way of grouping the field, by its attributes such as rep or treatment and by collector and collection day, by how much of a trait's variation each one explains.
+The measure allows for the number of groups, so a grouping made of many small groups is not ranked highly by chance.
+Tapping a grouping shows its groups side by side.
 - **Correlations** shows the correlations between numeric traits as a matrix, with the traits numbered and named across the top, numbered down the side, and values in the upper half.
 Tapping a cell plots that pair of traits against each other below it.
 

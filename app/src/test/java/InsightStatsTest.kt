@@ -203,7 +203,51 @@ class InsightStatsTest {
 
     @Test
     fun compareGroupsLeavesASingleGroupUnexplained() {
-        assertNull(InsightStats.compareGroups(listOf("a" to 1.0, "a" to 2.0))!!.varianceExplained)
+        val comparison = InsightStats.compareGroups(listOf("a" to 1.0, "a" to 2.0))!!
+        assertNull(comparison.varianceExplained)
+        assertNull(comparison.omegaSquared)
+    }
+
+    @Test
+    fun compareGroupsAdjustsForTheNumberOfGroups() {
+        // Between 54, within 4 over 4 degrees of freedom: (54 - 1) / (58 + 1).
+        val separated = InsightStats.compareGroups(
+            listOf("a" to 1.0, "a" to 2.0, "a" to 3.0, "b" to 7.0, "b" to 8.0, "b" to 9.0)
+        )!!
+        assertEquals(53.0 / 59.0, separated.omegaSquared!!, DELTA)
+
+        // Eta squared credits a small overlap with half the variation; omega squared, far less.
+        val overlapping = InsightStats.compareGroups(listOf("a" to 1.0, "a" to 2.0, "b" to 2.0, "b" to 3.0))!!
+        assertEquals(0.5, overlapping.varianceExplained!!, DELTA)
+        assertEquals(0.2, overlapping.omegaSquared!!, DELTA)
+    }
+
+    @Test
+    fun compareGroupsNeverReportsANegativeShare() {
+        val same = InsightStats.compareGroups(listOf("a" to 1.0, "a" to 3.0, "b" to 1.0, "b" to 3.0))!!
+        assertEquals(0.0, same.omegaSquared!!, DELTA)
+    }
+
+    @Test
+    fun categoryAssociationIsOneWhenEachGroupHasItsOwnCategory() {
+        val groups = InsightStats.compareCategoryGroups(
+            List(5) { "a" to "x" } + List(5) { "b" to "y" }
+        )
+        assertEquals(1.0, InsightStats.categoryAssociation(groups)!!, DELTA)
+    }
+
+    @Test
+    fun categoryAssociationIsZeroWhenGroupsShareTheSameMix() {
+        val groups = InsightStats.compareCategoryGroups(
+            List(5) { "a" to "x" } + List(5) { "a" to "y" } + List(5) { "b" to "x" } + List(5) { "b" to "y" }
+        )
+        assertEquals(0.0, InsightStats.categoryAssociation(groups)!!, DELTA)
+    }
+
+    @Test
+    fun categoryAssociationNeedsTwoGroupsAndTwoCategories() {
+        assertNull(InsightStats.categoryAssociation(InsightStats.compareCategoryGroups(listOf("a" to "x", "a" to "y"))))
+        assertNull(InsightStats.categoryAssociation(InsightStats.compareCategoryGroups(listOf("a" to "x", "b" to "x"))))
     }
 
     @Test

@@ -209,6 +209,8 @@ private fun FieldMapContent(
     val values = data.plotNumeric[trait.id].orEmpty()
     val rowProfile = remember(grid, values) { grid?.let { InsightStats.profile(it, values, byRow = true) }.orEmpty() }
     val columnProfile = remember(grid, values) { grid?.let { InsightStats.profile(it, values, byRow = false) }.orEmpty() }
+    val rowExplained = remember(grid, values) { grid?.let { explainedBy(it, values, byRow = true) } }
+    val columnExplained = remember(grid, values) { grid?.let { explainedBy(it, values, byRow = false) } }
 
     LazyColumn(contentPadding = PaddingValues(8.dp)) {
 
@@ -261,12 +263,22 @@ private fun FieldMapContent(
 
         if (grid != null && rowAttribute != null && columnAttribute != null && trait.kind.isQuantitative) {
             listOf(
-                rowAttribute to rowProfile,
-                columnAttribute to columnProfile
-            ).forEach { (attribute, profile) ->
+                Triple(rowAttribute, rowProfile, rowExplained),
+                Triple(columnAttribute, columnProfile, columnExplained)
+            ).forEach { (attribute, profile, explained) ->
                 if (profile.size < 2) return@forEach
                 item {
-                    InsightSection(title = stringResource(R.string.field_insights_values_by, attribute)) {
+                    InsightSection(
+                        title = stringResource(R.string.field_insights_values_by, attribute),
+                        subtitle = explained?.let {
+                            stringResource(
+                                R.string.field_insights_compare_explained,
+                                attribute,
+                                InsightFormat.percent(it * 100),
+                                trait.name
+                            )
+                        }
+                    ) {
                         val labels = if (attribute == rowAttribute) grid.rowLabels else grid.columnLabels
                         val first = profile.first().index.toDouble()
                         val last = profile.last().index.toDouble()
@@ -297,6 +309,19 @@ private fun FieldMapContent(
         }
     }
 }
+
+/**
+ * The share of the variation between plots that lies between rows, or between columns: omega
+ * squared on the plot values, as the Variation tab ranks its groupings, so a field with many rows
+ * is not credited for the number of them. Null when there is only one row or column with values,
+ * or no variation at all.
+ */
+private fun explainedBy(grid: FieldGrid, values: Map<String, Double>, byRow: Boolean): Double? =
+    InsightStats.compareGroups(
+        values.mapNotNull { (unit, value) ->
+            grid.positions[unit]?.let { (row, column) -> (if (byRow) row else column).toString() to value }
+        }
+    )?.omegaSquared
 
 @Composable
 private fun mapPaint(data: FieldInsightsData, trait: InsightTrait, mode: MapColorMode): MapPaint {
