@@ -30,10 +30,19 @@ class ObservationUnitPropertyDao {
 
     companion object {
 
-        fun getObservationUnitPropertyByUniqueId(uniqueName: String, column: String, uniqueId: String): String = withDatabase { db ->
-            db.query(sObservationUnitPropertyViewName, select = arrayOf(column), where = "`${uniqueName}` = ?", whereArgs = arrayOf(uniqueId))
-                    .toFirst()[column].toString()
-        }?: ""
+        fun getObservationUnitPropertyByUniqueId(
+            uniqueName: String,
+            column: String,
+            uniqueId: String
+        ): String = withDatabase { db ->
+            db.query(
+                sObservationUnitPropertyViewName,
+                select = arrayOf(column),
+                where = "`${uniqueName}` = ?",
+                whereArgs = arrayOf(uniqueId)
+            )
+                .toFirst()[column].toString()
+        } ?: ""
 
         fun getAllRangeId(context: Context, studyId: Int): Array<Int> {
 
@@ -51,13 +60,20 @@ class ObservationUnitPropertyDao {
             return emptyArray()
         }
 
-        fun getRangeFromId(firstName: String, secondName: String, uniqueName: String, id: Int): RangeObject = withDatabase { db ->
+        fun getRangeFromId(
+            firstName: String,
+            secondName: String,
+            uniqueName: String,
+            id: Int
+        ): RangeObject = withDatabase { db ->
 
             RangeObject().apply {
 
-                val model = db.query(sObservationUnitPropertyViewName,
+                val model = db.query(
+                    sObservationUnitPropertyViewName,
                     where = "id = ?",
-                    whereArgs = arrayOf(id.toString())).toFirst()
+                    whereArgs = arrayOf(id.toString())
+                ).toFirst()
 
                 primaryId = model[firstName].toString()
 
@@ -75,7 +91,11 @@ class ObservationUnitPropertyDao {
         /**
          * Returns all string values for a given column in the observation unit property table.
          */
-        fun getObservationUnitPropertyValues(uniqueName: String, column: String, plotId: String): String = withDatabase { db ->
+        fun getObservationUnitPropertyValues(
+            uniqueName: String,
+            column: String,
+            plotId: String
+        ): String = withDatabase { db ->
 
             val sanitizedUniqueName = "`${DataHelper.replaceIdentifiers(uniqueName)}`"
             val sanitizedColumn = "`${DataHelper.replaceIdentifiers(column)}`"
@@ -113,17 +133,36 @@ class ObservationUnitPropertyDao {
         ): Cursor? = withDatabase { db ->
 
             val traitRequiredFields =
-                arrayOf("trait", "userValue", "timeTaken", "person", "location", "rep", "photo_uri", "video_uri", "audio_uri")
+                arrayOf(
+                    "trait",
+                    "userValue",
+                    "timeTaken",
+                    "person",
+                    "location",
+                    "rep",
+                    "photo_uri",
+                    "video_uri",
+                    "audio_uri"
+                )
             val requiredFields = fieldList + traitRequiredFields
             MatrixCursor(requiredFields).also { cursor ->
                 val placeholders = traits.joinToString(", ") { it.id }
 
                 val unitSelectAttributes = fieldList.joinToString(", ") { attributeName ->
-                    "MAX(CASE WHEN attr.observation_unit_attribute_name = ${attributeName.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${attributeName.sqlIdentifier()}"
+                    "MAX(CASE WHEN attr.observation_unit_attribute_name = ${attributeName?.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${attributeName?.sqlIdentifier()}"
                 }
 
                 val obsSelectAttributes =
-                    arrayOf("value", "observation_time_stamp", "collector", "geo_coordinates", "rep", "photo_uri", "video_uri", "audio_uri")
+                    arrayOf(
+                        "value",
+                        "observation_time_stamp",
+                        "collector",
+                        "geo_coordinates",
+                        "rep",
+                        "photo_uri",
+                        "video_uri",
+                        "audio_uri"
+                    )
 
                 val varSelectAttributes =
                     arrayOf("observation_variable_name", "observation_variable_field_book_format")
@@ -157,13 +196,20 @@ class ObservationUnitPropertyDao {
                                     value
                                 } else processor.processValue(value.toString(), trait)
                             }
+
                             "timeTaken" -> row["observation_time_stamp"]
                             "person" -> row["collector"]
                             "location" -> row["geo_coordinates"]
                             "rep" -> row["rep"]
-                            "photo_uri" -> (row["photo_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
-                            "video_uri" -> (row["video_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
-                            "audio_uri" -> (row["audio_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+                            "photo_uri" -> (row["photo_uri"] as? String)?.takeIf { it.isNotEmpty() }
+                                ?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+
+                            "video_uri" -> (row["video_uri"] as? String)?.takeIf { it.isNotEmpty() }
+                                ?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+
+                            "audio_uri" -> (row["audio_uri"] as? String)?.takeIf { it.isNotEmpty() }
+                                ?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+
                             else -> String()
                         }
                     })
@@ -186,7 +232,17 @@ class ObservationUnitPropertyDao {
         ): Cursor? {
             // Get the full data set
             getExportDbData(context, studyId, fieldList, traits, processor)?.use { fullCursor ->
-                val traitRequiredFields = arrayOf("trait", "userValue", "timeTaken", "person", "location", "rep", "photo_uri", "video_uri", "audio_uri")
+                val traitRequiredFields = arrayOf(
+                    "trait",
+                    "userValue",
+                    "timeTaken",
+                    "person",
+                    "location",
+                    "rep",
+                    "photo_uri",
+                    "video_uri",
+                    "audio_uri"
+                )
                 val requiredColumns = mutableListOf(uniqueName).apply {
                     addAll(traitRequiredFields)
                 }.toTypedArray()
@@ -244,7 +300,8 @@ class ObservationUnitPropertyDao {
         ): Cursor? = withDatabase { db ->
             val headers = ObservationUnitAttributeDao.getAllNames(studyId)
 
-            val coreColumns = listOf("primary_id", "secondary_id", "observation_unit_db_id", "geo_coordinates")
+            val coreColumns =
+                listOf("primary_id", "secondary_id", "observation_unit_db_id", "geo_coordinates")
 
             val selectAttributes = headers.joinToString(", ") { attributeName ->
                 if (attributeName in coreColumns) {
@@ -261,7 +318,9 @@ class ObservationUnitPropertyDao {
                 "MAX(CASE WHEN vars.internal_id_observation_variable='${trait.id}' THEN obs.value ELSE NULL END) AS \"$traitName\""
             }
 
-            val combinedSelection = listOf(selectAttributes, selectObservations).filter { it.isNotEmpty() }.joinToString(", ")
+            val combinedSelection =
+                listOf(selectAttributes, selectObservations).filter { it.isNotEmpty() }
+                    .joinToString(", ")
 
             val orderByClause = getSortOrderClause(context, studyId.toString())
             //                SELECT units.internal_id_observation_unit AS id, $combinedSelection
@@ -291,7 +350,10 @@ class ObservationUnitPropertyDao {
                             // must get obs trait by name here since the table query has multiple traits per row
                             val trait = ObservationVariableDao.getTraitByName(columnName)
                             if (trait == null) {
-                                Log.w("getExportTableData", "Trait not found for column: $columnName")
+                                Log.w(
+                                    "getExportTableData",
+                                    "Trait not found for column: $columnName"
+                                )
                                 row.add(value)
                                 continue
                             }
@@ -330,11 +392,12 @@ class ObservationUnitPropertyDao {
             // ORDER BY clause below references them by name and would otherwise fail with
             // "no such column" when the sort attribute isn't one of the displayed columns.
             val baseHeaders: List<String> = if (requiredAttributes.isNotEmpty()) requiredAttributes
-                          else ObservationUnitAttributeDao.getAllNames(studyId).toList()
+            else ObservationUnitAttributeDao.getAllNames(studyId).toList()
             val sortColumnNames = getSortColumnNames(db, studyId.toString())
             val headers: List<String> = (baseHeaders + sortColumnNames).distinct()
 
-            val coreColumns = listOf("primary_id", "secondary_id", "observation_unit_db_id", "geo_coordinates")
+            val coreColumns =
+                listOf("primary_id", "secondary_id", "observation_unit_db_id", "geo_coordinates")
 
             val selectAttributes = headers.joinToString(", ") { attributeName ->
                 if (attributeName in coreColumns) {
@@ -454,7 +517,12 @@ class ObservationUnitPropertyDao {
 
             val query = """
                 SELECT ${if (select.isNotEmpty()) select else "props.id"}
-                ${if (maxStatements.isNotEmpty()) maxStatements.joinToString(",\n", ",") else String()}
+                ${
+                if (maxStatements.isNotEmpty()) maxStatements.joinToString(
+                    ",\n",
+                    ","
+                ) else String()
+            }
                 FROM ObservationUnitProperty as props
                 LEFT JOIN observations o ON props.`${uniqueName}` = o.observation_unit_id AND o.${Study.FK} = $studyId
                 LEFT JOIN ${ObservationVariable.tableName} AS vars ON vars.${ObservationVariable.PK} = o.${ObservationVariable.FK}
@@ -467,16 +535,18 @@ class ObservationUnitPropertyDao {
             db.rawQuery(query, null)
         }
 
-        fun getSortedObservationUnitData(context: Context, studyId: Int): Cursor? = withDatabase { db ->
-            val headers = ObservationUnitAttributeDao.getAllNames(studyId).filter { it != "geo_coordinates" }
+        fun getSortedObservationUnitData(context: Context, studyId: Int): Cursor? =
+            withDatabase { db ->
+                val headers = ObservationUnitAttributeDao.getAllNames(studyId)
+                    .filter { it != "geo_coordinates" }
 
-            val selectStatement = headers.joinToString(", ") { col ->
-                "MAX(CASE WHEN attr.observation_unit_attribute_name = ${col.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${col.sqlIdentifier()}"
-            }
+                val selectStatement = headers.joinToString(", ") { col ->
+                    "MAX(CASE WHEN attr.observation_unit_attribute_name = ${col.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${col.sqlIdentifier()}"
+                }
 
-            val orderByClause = getSortOrderClause(context, studyId.toString())
+                val orderByClause = getSortOrderClause(context, studyId.toString())
 
-            val query = """
+                val query = """
                 SELECT ${if (selectStatement.isNotEmpty()) "$selectStatement, " else ""} units.internal_id_observation_unit AS id, units.geo_coordinates
                 FROM ${ObservationUnit.tableName} AS units
                 LEFT JOIN ${ObservationUnitValue.tableName} AS vals ON units.internal_id_observation_unit = vals.observation_unit_id
@@ -486,10 +556,10 @@ class ObservationUnitPropertyDao {
                 $orderByClause
             """.trimIndent()
 
-            Log.d("getSortedObsUnitData", "Executing dynamic query: $query")
+                Log.d("getSortedObsUnitData", "Executing dynamic query: $query")
 
-            db.rawQuery(query, null)
-        }
+                db.rawQuery(query, null)
+            }
 
         /** The study's configured sort column name(s), e.g. from a "study_sort_name" of "Plot,Rep". */
         private fun getSortColumnNames(db: SQLiteDatabase, studyId: String): List<String> {
@@ -503,14 +573,16 @@ class ObservationUnitPropertyDao {
             return if (!sortName.isNullOrEmpty() && sortName != "null") sortName.split(',') else emptyList()
         }
 
-        private fun getSortOrderClause(context: Context, studyId: String): String? = withDatabase { db ->
-            val sortOrder = if (PreferenceManager.getDefaultSharedPreferences(context)
-                    .getBoolean("${GeneralKeys.SORT_ORDER}.$studyId", true)) "ASC" else "DESC"
+        private fun getSortOrderClause(context: Context, studyId: String): String? =
+            withDatabase { db ->
+                val sortOrder = if (PreferenceManager.getDefaultSharedPreferences(context)
+                        .getBoolean("${GeneralKeys.SORT_ORDER}.$studyId", true)
+                ) "ASC" else "DESC"
 
-            val sortCols = getSortColumnNames(db, studyId)
-                .joinToString(",") { col -> "cast(`$col` as integer), `$col`" }
+                val sortCols = getSortColumnNames(db, studyId)
+                    .joinToString(",") { col -> "cast(`$col` as integer), `$col`" }
 
-            if (sortCols.isNotEmpty()) "ORDER BY $sortCols COLLATE NOCASE $sortOrder" else ""
-        }
+                if (sortCols.isNotEmpty()) "ORDER BY $sortCols COLLATE NOCASE $sortOrder" else ""
+            }
     }
 }
