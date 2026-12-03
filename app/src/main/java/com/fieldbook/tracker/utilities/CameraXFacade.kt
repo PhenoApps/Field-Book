@@ -346,6 +346,36 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
     }
 
     /**
+     * Pins a RAW + JPEG ImageCapture to the full-sensor [rawSize] (see [CameraCapabilities.rawSize]).
+     * CameraX sizes the RAW stream like the JPEG stream, and a smaller RAW buffer crashes DngCreator.
+     */
+    private fun buildRawResolutionSelector(rawSize: Size): ResolutionSelector =
+        ResolutionSelector.Builder()
+            .setResolutionFilter { sizes, _ -> sizes.filter { it == rawSize } }
+            .build()
+
+    /**
+     * Configures [builder] for RAW + JPEG output at the full sensor size, or applies the user's
+     * [targetResolution] for JPEG only.
+     */
+    private fun configureCaptureOutput(
+        builder: ImageCapture.Builder,
+        raw: Boolean,
+        capabilities: CameraCapabilities,
+        targetResolution: Size?
+    ) {
+
+        val rawSize = capabilities.rawSize
+
+        if (raw && rawSize != null) {
+            builder.setResolutionSelector(buildRawResolutionSelector(rawSize))
+            builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)
+        } else if (targetResolution != null) {
+            builder.setResolutionSelector(buildResolutionSelector(targetResolution))
+        }
+    }
+
+    /**
      * Binds with RAW + JPEG output when requested and supported, falling back to JPEG only
      * if the device rejects the stream combination.
      */
@@ -400,11 +430,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 val builder = ImageCapture.Builder()
 
-                if (targetResolution != null) {
-                    builder.setResolutionSelector(buildResolutionSelector(targetResolution))
-                }
-
-                if (raw) builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)
+                configureCaptureOutput(builder, raw, capabilities, targetResolution)
 
                 applyManualExposure(builder, controls, capabilities)
 
@@ -502,12 +528,10 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                 val prevBuilder = Preview.Builder()
 
                 if (targetResolution != null) {
-                    val resolutionSelector = buildResolutionSelector(targetResolution)
-                    builder.setResolutionSelector(resolutionSelector)
-                    prevBuilder.setResolutionSelector(resolutionSelector)
+                    prevBuilder.setResolutionSelector(buildResolutionSelector(targetResolution))
                 }
 
-                if (raw) builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)
+                configureCaptureOutput(builder, raw, capabilities, targetResolution)
 
                 applyManualExposure(builder, controls, capabilities)
                 applyManualExposure(prevBuilder, controls, capabilities)

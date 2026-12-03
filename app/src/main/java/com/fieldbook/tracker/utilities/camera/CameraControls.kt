@@ -1,9 +1,11 @@
 package com.fieldbook.tracker.utilities.camera
 
+import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.util.Log
 import android.util.Range
+import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -78,6 +80,8 @@ data class CameraCapabilities(
     val manualSensor: Boolean,
     val manualPostProcessing: Boolean,
     val raw: Boolean,
+    // the full-sensor size RAW + JPEG capture must use; null when [raw] is false
+    val rawSize: Size?,
     val isoRange: Range<Int>?,
     val exposureTimeRangeNs: Range<Long>?,
     val postRawBoostRange: Range<Int>?,
@@ -141,6 +145,7 @@ data class CameraCapabilities(
             manualSensor = false,
             manualPostProcessing = false,
             raw = false,
+            rawSize = null,
             isoRange = null,
             exposureTimeRangeNs = null,
             postRawBoostRange = null,
@@ -165,7 +170,9 @@ data class CameraCapabilities(
                 val manualSensor = CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in capabilities
                         && isoRange != null && exposureRange != null
 
-                val raw = try {
+                val rawSize = fullSensorRawSize(info)
+
+                val raw = rawSize != null && try {
                     ImageCapture.OUTPUT_FORMAT_RAW_JPEG in
                             ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats
                 } catch (e: Exception) {
@@ -178,6 +185,7 @@ data class CameraCapabilities(
                     manualSensor = manualSensor,
                     manualPostProcessing = CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING in capabilities,
                     raw = raw,
+                    rawSize = rawSize.takeIf { raw },
                     isoRange = isoRange,
                     exposureTimeRangeNs = exposureRange,
                     postRawBoostRange = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_POST_RAW_SENSITIVITY_BOOST_RANGE),
@@ -191,6 +199,32 @@ data class CameraCapabilities(
 
                 NONE
             }
+        }
+
+        /**
+         * The size a RAW + JPEG capture has to use, or null if the camera can't produce one.
+         *
+         * CameraX gives the RAW stream the same size as the JPEG stream, and DngCreator rejects
+         * (with a fatal AssertionError on a CameraX thread) any RAW buffer that doesn't match the
+         * pre-correction active array or the pixel array. So the capture must be bound at one of
+         * those sizes, and the camera must offer it for both RAW and JPEG.
+         */
+        @OptIn(ExperimentalCamera2Interop::class)
+        private fun fullSensorRawSize(info: Camera2CameraInfo): Size? {
+
+            val map = info.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                ?: return null
+
+            val rawSizes = map.getOutputSizes(ImageFormat.RAW_SENSOR)?.toSet() ?: return null
+            val jpegSizes = map.getOutputSizes(ImageFormat.JPEG)?.toSet() ?: return null
+
+            val sensorSizes = listOfNotNull(
+                info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
+                    ?.let { Size(it.width(), it.height()) },
+                info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+            )
+
+            return sensorSizes.firstOrNull { it in rawSizes && it in jpegSizes }
         }
 
         /**
