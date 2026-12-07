@@ -49,6 +49,22 @@ class OutlierDetectorTest {
     }
 
     @Test
+    fun tooFewReferencePlotsNeverFlagsRegardlessOfReps() {
+
+        // fifty values, but only from four plots
+        assertFalse(OutlierDetector.isOutlier(1000.0, FIFTY_VALUES, plotCount = 4))
+    }
+
+    @Test
+    fun intervalWidthFollowsPlotsNotReps() {
+
+        // same median and MAD as FIVE_VALUES, so five plots give the same -1.98 to 25.98 interval
+        assertFalse(OutlierDetector.isOutlier(19.0, FIFTY_VALUES, plotCount = 5))
+        assertFalse(OutlierDetector.isOutlier(25.0, FIFTY_VALUES, plotCount = 5))
+        assertTrue(OutlierDetector.isOutlier(100.0, FIFTY_VALUES, plotCount = 5))
+    }
+
+    @Test
     fun zeroMadFallsBackToIqr() {
 
         // MAD is 0 but IQR is 1.75, interval is about -1.51 to 11.51

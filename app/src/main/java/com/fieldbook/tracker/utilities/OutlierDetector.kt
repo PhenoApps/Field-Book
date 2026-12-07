@@ -12,11 +12,15 @@ import kotlin.math.sqrt
  * reference values, so it starts wide (only gross entry errors are flagged) and narrows as more
  * data is collected. Because the centre and scale are robust estimates, the 99.9% coverage is
  * approximate and assumes roughly normal data.
+ *
+ * Every rep contributes to the centre and scale, but the sample size behind the interval width is
+ * the number of plots. Reps of one plot tend to be similar, so counting each rep would narrow the
+ * interval faster than the data supports.
  */
 object OutlierDetector {
 
-    /** Fewer reference values than this can't give a usable spread estimate. */
-    const val MIN_REFERENCE_VALUES = 5
+    /** Fewer reference plots than this can't give a usable spread estimate. */
+    const val MIN_REFERENCE_PLOTS = 5
 
     // factors that turn each spread estimate into a normal standard deviation
     private const val MAD_TO_SIGMA = 1.4826
@@ -36,11 +40,15 @@ object OutlierDetector {
     /** The normal quantile the t quantiles approach as degrees of freedom grow. */
     private const val Z_9995 = 3.291
 
-    fun isOutlier(value: Double, reference: List<Double>): Boolean {
+    /**
+     * @param reference every numeric value of the trait, reps included
+     * @param plotCount how many distinct plots [reference] came from, defaults to one plot per value
+     */
+    fun isOutlier(value: Double, reference: List<Double>, plotCount: Int = reference.size): Boolean {
 
-        val n = reference.size
+        val n = minOf(plotCount, reference.size)
 
-        if (n < MIN_REFERENCE_VALUES) return false
+        if (n < MIN_REFERENCE_PLOTS) return false
 
         val sorted = reference.sorted()
         val center = quantile(sorted, 0.5)

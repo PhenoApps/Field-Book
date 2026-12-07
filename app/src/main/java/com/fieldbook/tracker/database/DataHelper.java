@@ -1471,7 +1471,7 @@ public class DataHelper {
         return ObservationDao.Companion.getAllRepeatedValues(studyId, plotId, traitDbId);
     }
 
-    public List<Double> getNumericValuesForTrait(String studyId, String traitDbId, String excludePlotId) {
+    public ObservationDao.NumericReference getNumericValuesForTrait(String studyId, String traitDbId, String excludePlotId) {
 
         open();
 

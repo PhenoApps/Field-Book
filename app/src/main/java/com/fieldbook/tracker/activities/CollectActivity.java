@@ -49,6 +49,7 @@ import com.fieldbook.tracker.adapters.InfoBarAdapter;
 import com.fieldbook.tracker.adapters.TraitsStatusAdapter;
 import com.fieldbook.tracker.database.DataHelper;
 import com.fieldbook.tracker.database.dao.spectral.DeviceDao;
+import com.fieldbook.tracker.database.dao.ObservationDao;
 import com.fieldbook.tracker.database.dao.spectral.ProtocolDao;
 import com.fieldbook.tracker.database.dao.spectral.SpectralDao;
 import com.fieldbook.tracker.database.dao.spectral.UriDao;
@@ -830,9 +831,9 @@ public class CollectActivity extends ThemedActivity
 
         if (!pendingOutlierChecks.contains(observationId)) return null;
 
-        List<Double> reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), getObservationUnit());
+        ObservationDao.NumericReference reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), getObservationUnit());
 
-        return OutlierDetector.INSTANCE.isOutlier(value, reference) ? observationId : null;
+        return OutlierDetector.INSTANCE.isOutlier(value, reference.getValues(), reference.getPlotCount()) ? observationId : null;
     }
 
     private void setNaText() {

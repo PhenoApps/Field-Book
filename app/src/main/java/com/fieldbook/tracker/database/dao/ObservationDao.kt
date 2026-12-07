@@ -32,6 +32,14 @@ class ObservationDao {
      */
     data class RepeatSummary(val count: Int, val latestValue: String?)
 
+    /**
+     * Reference values for outlier detection.
+     *
+     * [values] holds every numeric rep, while [plotCount] is the number of distinct plots they came
+     * from. Reps of one plot tend to be similar, so plots, not values, measure how much data there is.
+     */
+    data class NumericReference(val values: List<Double>, val plotCount: Int)
+
     companion object {
 
         const val TAG = "ObservationDao"
@@ -153,25 +161,33 @@ class ObservationDao {
          * Numeric values of a trait in a study, used as the reference for outlier detection.
          * Every rep of [excludeObsUnit] is left out so the value being checked can't skew it, and
          * values that aren't plain numbers (NA, math expressions) are dropped.
+         * A plot only counts toward [NumericReference.plotCount] if at least one of its values is kept.
          */
-        fun getNumericValuesForTrait(studyId: String, traitDbId: String, excludeObsUnit: String): List<Double> = withDatabase { db ->
+        fun getNumericValuesForTrait(studyId: String, traitDbId: String, excludeObsUnit: String): NumericReference = withDatabase { db ->
 
             val query = """
-                SELECT value
+                SELECT observation_unit_id, value
                 FROM observations
                 WHERE study_id = ? AND observation_variable_db_id = ? AND observation_unit_id != ?
             """.trimIndent()
 
             db.rawQuery(query, arrayOf(studyId, traitDbId, excludeObsUnit)).use { cursor ->
 
-                buildList {
+                val plots = HashSet<String>()
+
+                val values = buildList {
                     while (cursor.moveToNext()) {
-                        cursor.getString(0)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { add(it) }
+                        cursor.getString(1)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
+                            add(it)
+                            plots.add(cursor.getString(0) ?: "")
+                        }
                     }
                 }
+
+                NumericReference(values, plots.size)
             }
 
-        } ?: emptyList()
+        } ?: NumericReference(emptyList(), 0)
 
 //        fun getAllFromAYear(startDate: String, endDate: String): Array<ObservationModel> = withDatabase { db ->
 //
