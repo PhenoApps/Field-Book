@@ -574,7 +574,7 @@ class NewTraitDialog(
 
     /**
      * The trait object passed should already have UI loaded values.
-     * Simply pass these to the DataHelper editTraits function to call SQL update.
+     * Simply pass these to the DataHelper updateTrait function to call SQL update.
      */
     private suspend fun updateDatabaseTrait(traitObject: TraitObject) {
 
