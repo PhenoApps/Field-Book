@@ -49,6 +49,7 @@ import com.fieldbook.tracker.adapters.InfoBarAdapter;
 import com.fieldbook.tracker.adapters.TraitsStatusAdapter;
 import com.fieldbook.tracker.database.DataHelper;
 import com.fieldbook.tracker.database.dao.spectral.DeviceDao;
+import com.fieldbook.tracker.database.dao.ObservationDao;
 import com.fieldbook.tracker.database.dao.spectral.ProtocolDao;
 import com.fieldbook.tracker.database.dao.spectral.SpectralDao;
 import com.fieldbook.tracker.database.dao.spectral.UriDao;
@@ -66,6 +67,7 @@ import com.fieldbook.tracker.devices.camera.UsbCameraApi;
 import com.fieldbook.tracker.devices.spectrometers.innospectra.InnoSpectraViewModel;
 import com.fieldbook.tracker.dialogs.GeoNavCollectDialog;
 import com.fieldbook.tracker.dialogs.InvalidValueDialog;
+import com.fieldbook.tracker.dialogs.OutlierValueDialog;
 import com.fieldbook.tracker.dialogs.ObservationMetadataFragment;
 import com.fieldbook.tracker.dialogs.SearchDialog;
 import com.fieldbook.tracker.fragments.CropImageFragment;
@@ -119,6 +121,7 @@ import com.fieldbook.tracker.utilities.KeyboardListenerHelper;
 import com.fieldbook.tracker.utilities.LocationCollectorUtil;
 import com.fieldbook.tracker.utilities.MediaKeyCodeActionHelper;
 import com.fieldbook.tracker.utilities.NixSensorHelper;
+import com.fieldbook.tracker.utilities.OutlierDetector;
 import com.fieldbook.tracker.utilities.SensorHelper;
 import com.fieldbook.tracker.utilities.SnackbarUtils;
 import com.fieldbook.tracker.utilities.SoundHelperImpl;
@@ -200,6 +203,10 @@ public class CollectActivity extends ThemedActivity
     public static final int REQUEST_VIEW_MEDIA_CODE = 203;
     // pending media values used when we start a crop activity and need to show the confirm dialog
     private final PendingMedia pendingMedia = new PendingMedia();
+
+    // ids of observations saved in this session that haven't passed the outlier check yet;
+    // only these are checked, so values saved earlier (or already accepted) never re-prompt
+    private final Set<Long> pendingOutlierChecks = Collections.synchronizedSet(new HashSet<>());
 
     private static class PendingMedia {
         String type = null;
@@ -754,6 +761,23 @@ public class CollectActivity extends ThemedActivity
 
         if (validateData(data)) {
 
+            Long outlierId = getOutlierObservationId(data);
+
+            if (outlierId != null) {
+
+                new OutlierValueDialog(this).show(
+                        () -> {
+                            pendingOutlierChecks.remove(outlierId);
+                            onValidNavigation.invoke();
+                        },
+                        () -> {
+                            // do not navigate or delete observation
+                        }
+                );
+
+                return;
+            }
+
             onValidNavigation.invoke();
 
             return;
@@ -774,6 +798,42 @@ public class CollectActivity extends ThemedActivity
             );
 
         }
+    }
+
+    /**
+     * Checks a value that already passed validation against the trait's other values in this field.
+     * Only values saved during this session are checked, see {@link #pendingOutlierChecks}.
+     * @return the id of the flagged observation, or null when it isn't an outlier, detection is
+     * off, or the value wasn't entered in this session (or was already accepted)
+     */
+    @Nullable
+    private Long getOutlierObservationId(@Nullable String data) {
+
+        TraitObject currentTrait = traitBox.getCurrentTrait();
+
+        if (currentTrait == null || data == null || pendingOutlierChecks.isEmpty()) return null;
+
+        // the parameter is only offered for numeric traits, but imported trait files can set it on any format
+        if (!currentTrait.getOutlierDetection() || !currentTrait.getFormat().equals("numeric")) return null;
+
+        double value;
+        try {
+            value = Double.parseDouble(data);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+
+        ObservationModel obs = getCurrentObservation();
+
+        if (obs == null) return null;
+
+        long observationId = obs.getInternal_id_observation();
+
+        if (!pendingOutlierChecks.contains(observationId)) return null;
+
+        ObservationDao.NumericReference reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), getObservationUnit());
+
+        return OutlierDetector.INSTANCE.isOutlier(value, reference.getValues(), reference.getPlotCount()) ? observationId : null;
     }
 
     private void setNaText() {
@@ -1662,6 +1722,9 @@ public class CollectActivity extends ThemedActivity
 
             return;
         }
+
+        //a new or edited value is checked for outliers the next time the user navigates away from it
+        pendingOutlierChecks.add(observationId);
 
         runOnUiThread(() -> {
             //update the UI

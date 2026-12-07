@@ -29,7 +29,7 @@ import com.fieldbook.tracker.database.dao.spectral.ProtocolDao;
 import com.fieldbook.tracker.database.dao.spectral.SpectralDao;
 import com.fieldbook.tracker.database.dao.StudyDao;
 import com.fieldbook.tracker.database.dao.spectral.UriDao;
-import com.fieldbook.tracker.database.migrators.ObservationMediaMigratorVersion21;
+import com.fieldbook.tracker.database.migrators.ObservationIndexMigratorVersion22;
 import com.fieldbook.tracker.database.views.ObservationVariableAttributeDetailViewCreator;
 import com.fieldbook.tracker.database.models.ObservationModel;
 import com.fieldbook.tracker.database.models.ObservationUnitModel;
@@ -79,7 +79,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext;
  */
 public class DataHelper {
 
-    public static final int DATABASE_VERSION = ObservationMediaMigratorVersion21.VERSION;
+    public static final int DATABASE_VERSION = ObservationIndexMigratorVersion22.VERSION;
     private static final String DATABASE_NAME = "fieldbook.db";
     public static SQLiteDatabase db;
     private static final String TAG = "Field Book";
@@ -1010,30 +1010,6 @@ public class DataHelper {
     }
 
     /**
-     * V2 - Edit existing trait
-     */
-    public long editTraits(String traitDbId, String trait, String traitAlias,String format, String defaultValue,
-                           String minimum, String maximum, String details, String categories,
-                           Boolean closeKeyboardOnOpen,
-                           Boolean saveImage,
-                           Boolean cropImage, Boolean useDayOfYear, Boolean categoryDisplayValue, String resourceFile,
-                           List<String> synonyms, String decimalPlacesRequired, Boolean mathSymbolsEnabled,
-                           Boolean allowMulticat, Boolean repeatMeasure, Boolean autoSwitchPlot, String unit,
-                           Boolean invalidValues,
-                           Boolean multiMediaPhoto,
-                           Boolean multiMediaAudio,
-                           Boolean multiMediaVideo) {
-
-        open();
-
-        return ObservationVariableDao.Companion.editTraits(traitDbId, trait, traitAlias, format, defaultValue,
-                minimum, maximum, details, categories, closeKeyboardOnOpen, cropImage,
-                saveImage, useDayOfYear, categoryDisplayValue, resourceFile, synonyms, decimalPlacesRequired,
-                mathSymbolsEnabled, allowMulticat, repeatMeasure, autoSwitchPlot, unit, invalidValues,
-                multiMediaPhoto, multiMediaAudio, multiMediaVideo);
-    }
-
-    /**
      * Warning: This method should be used cautiously when trait names are mutable.
      * It is currently safe for checking trait name uniqueness.
      * It is also used in SearchDialog, where renaming the trait would invalidate the search query.
@@ -1073,14 +1049,7 @@ public class DataHelper {
 
         open();
 
-        return ObservationVariableDao.Companion.editTraits(trait.getId(), trait.getName(), trait.getAlias(),
-                trait.getFormat(), trait.getDefaultValue(), trait.getMinimum(), trait.getMaximum(),
-                trait.getDetails(), trait.getCategories(), trait.getCloseKeyboardOnOpen(), trait.getCropImage(),
-                trait.getSaveImage(),
-                trait.getUseDayOfYear(), trait.getCategoryDisplayValue(), trait.getResourceFile(), trait.getSynonyms(),
-                trait.getMaxDecimalPlaces(), trait.getMathSymbolsEnabled(), trait.getAllowMulticat(),
-                trait.getRepeatedMeasures(), trait.getAutoSwitchPlot(), trait.getUnit(), trait.getInvalidValues(),
-                trait.getAttachPhoto(), trait.getAttachVideo(), trait.getAttachAudio());
+        return ObservationVariableDao.Companion.updateTrait(trait);
     }
 
     public boolean checkUnique(HashMap<String, String> values) {
@@ -1540,6 +1509,13 @@ public class DataHelper {
         return ObservationDao.Companion.getAllRepeatedValues(studyId, plotId, traitDbId);
     }
 
+    public ObservationDao.NumericReference getNumericValuesForTrait(String studyId, String traitDbId, String excludePlotId) {
+
+        open();
+
+        return ObservationDao.Companion.getNumericValuesForTrait(studyId, traitDbId, excludePlotId);
+    }
+
     public java.util.Map<kotlin.Pair<String, String>, ObservationDao.RepeatSummary> getBatchRepeatSummaries(String studyId) {
 
         open();
@@ -1891,6 +1867,11 @@ public class DataHelper {
             if (oldVersion <= 20 && newVersion >= 21) {
 
                 Migrator.Companion.migrateToVersion21(db);
+            }
+
+            if (oldVersion <= 21 && newVersion >= 22) {
+
+                Migrator.Companion.migrateToVersion22(db);
             }
         }
     }
