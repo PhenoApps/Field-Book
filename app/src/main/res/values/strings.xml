@@ -562,7 +562,7 @@
     <string name="trait_detail_chip_automatic_switch">Automatic advance</string>
     <string name="trait_detail_chip_format_date">Format: %s</string>
     <string name="trait_detail_chip_transfer_images">Transfer images</string>
-    <string name="trait_detail_chip_invalid_value">Outlier values</string>
+    <string name="trait_detail_chip_invalid_value">Invalid values</string>
     <string name="trait_detail_chip_outlier_detection">Outlier detection</string>
     <string name="trait_detail_chip_severities">Severities</string>
     <string name="trait_detail_chip_duration">Duration: %s</string>

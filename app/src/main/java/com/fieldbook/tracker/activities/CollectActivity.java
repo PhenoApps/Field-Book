@@ -203,8 +203,9 @@ public class CollectActivity extends ThemedActivity
     // pending media values used when we start a crop activity and need to show the confirm dialog
     private final PendingMedia pendingMedia = new PendingMedia();
 
-    // outliers the user chose to keep, so scrolling past them again doesn't re-prompt
-    private final Set<String> acceptedOutliers = new HashSet<>();
+    // ids of observations saved in this session that haven't passed the outlier check yet;
+    // only these are checked, so values saved earlier (or already accepted) never re-prompt
+    private final Set<Long> pendingOutlierChecks = Collections.synchronizedSet(new HashSet<>());
 
     private static class PendingMedia {
         String type = null;
@@ -759,13 +760,13 @@ public class CollectActivity extends ThemedActivity
 
         if (validateData(data)) {
 
-            String outlierKey = getOutlierKey(data);
+            Long outlierId = getOutlierObservationId(data);
 
-            if (outlierKey != null) {
+            if (outlierId != null) {
 
                 new OutlierValueDialog(this).show(
                         () -> {
-                            acceptedOutliers.add(outlierKey);
+                            pendingOutlierChecks.remove(outlierId);
                             onValidNavigation.invoke();
                         },
                         () -> {
@@ -800,15 +801,16 @@ public class CollectActivity extends ThemedActivity
 
     /**
      * Checks a value that already passed validation against the trait's other values in this field.
-     * @return a key identifying the flagged value, or null when it isn't an outlier, detection is
-     * off, or the user already accepted this value
+     * Only values saved during this session are checked, see {@link #pendingOutlierChecks}.
+     * @return the id of the flagged observation, or null when it isn't an outlier, detection is
+     * off, or the value wasn't entered in this session (or was already accepted)
      */
     @Nullable
-    private String getOutlierKey(@Nullable String data) {
+    private Long getOutlierObservationId(@Nullable String data) {
 
         TraitObject currentTrait = traitBox.getCurrentTrait();
 
-        if (currentTrait == null || data == null) return null;
+        if (currentTrait == null || data == null || pendingOutlierChecks.isEmpty()) return null;
 
         // the parameter is only offered for numeric traits, but imported trait files can set it on any format
         if (!currentTrait.getOutlierDetection() || !currentTrait.getFormat().equals("numeric")) return null;
@@ -820,14 +822,17 @@ public class CollectActivity extends ThemedActivity
             return null;
         }
 
-        String obsUnit = getObservationUnit();
-        String key = obsUnit + "|" + currentTrait.getId() + "|" + getCollectInputView().getRep() + "|" + data;
+        ObservationModel obs = getCurrentObservation();
 
-        if (acceptedOutliers.contains(key)) return null;
+        if (obs == null) return null;
 
-        List<Double> reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), obsUnit);
+        long observationId = obs.getInternal_id_observation();
 
-        return OutlierDetector.INSTANCE.isOutlier(value, reference) ? key : null;
+        if (!pendingOutlierChecks.contains(observationId)) return null;
+
+        List<Double> reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), getObservationUnit());
+
+        return OutlierDetector.INSTANCE.isOutlier(value, reference) ? observationId : null;
     }
 
     private void setNaText() {
@@ -1715,6 +1720,9 @@ public class CollectActivity extends ThemedActivity
 
             return;
         }
+
+        //a new or edited value is checked for outliers the next time the user navigates away from it
+        pendingOutlierChecks.add(observationId);
 
         runOnUiThread(() -> {
             //update the UI
