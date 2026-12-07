@@ -1833,6 +1833,7 @@
     <string name="canopy_cover_preview_description">Captured image with green canopy overlay</string>
     <string name="canopy_cover_capture_description">Capture image for canopy cover analysis</string>
     <string name="canopy_cover_embiggen_description">Expand captured image to full screen</string>
+    <string name="canopy_cover_thumbnail_description">Canopy overlay for the selected measurement. Tap to expand to full screen</string>
     <string name="canopy_cover_overwrite_title">Overwrite canopy image?</string>
     <string name="canopy_cover_overwrite_message">Capturing a new image will replace the current canopy image and value for this observation.</string>
     <string name="canopy_cover_overwrite_positive">Overwrite</string>
