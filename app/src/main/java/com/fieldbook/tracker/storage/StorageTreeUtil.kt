@@ -3,6 +3,8 @@ package com.fieldbook.tracker.storage
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.preference.PreferenceManager
 import org.phenoapps.utils.BaseDocumentTreeUtil.Companion.isVolumeRoot
@@ -17,6 +19,8 @@ import org.phenoapps.utils.KeyUtil
  */
 object StorageTreeUtil {
 
+    private const val TAG = "StorageTreeUtil"
+
     // matches StorageDefinerFragment.defaultAppName
     const val DEFAULT_APP_FOLDER = "fieldBook"
 
@@ -25,6 +29,9 @@ object StorageTreeUtil {
      * the uri itself, or the default app folder inside it when a volume root was picked.
      */
     fun resolvePickedTree(ctx: Context, uri: Uri): Uri? {
+
+        //some pickers return a single document instead of a tree, persisting it would break getRoot
+        if (!DocumentsContract.isTreeUri(uri)) return null
 
         persistSinglePermission(ctx, uri)
 
@@ -47,6 +54,30 @@ object StorageTreeUtil {
             persistedUriPermissions.forEach {
                 if (it.uri != uri) {
                     releasePersistableUriPermission(it.uri, flags)
+                }
+            }
+        }
+    }
+
+    /**
+     * Releases persisted permissions that are not document trees.
+     * PhenoLib's getRoot/isEnabled treat the first persisted permission as the storage tree
+     * and throw if it is a single document uri.
+     */
+    fun releaseNonTreePermissions(ctx: Context) {
+
+        with(ctx.contentResolver) {
+
+            persistedUriPermissions.filterNot { DocumentsContract.isTreeUri(it.uri) }.forEach {
+
+                var flags = 0
+                if (it.isReadPermission) flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                if (it.isWritePermission) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+                try {
+                    releasePersistableUriPermission(it.uri, flags)
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "Failed to release persisted uri ${it.uri}", e)
                 }
             }
         }

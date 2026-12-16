@@ -599,15 +599,25 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
 
             // find all observations with coordinates by filtering the type of format used in the variable
             try {
+                // cache whether each study exists and is not archived
+                val activeStudies = mutableMapOf<Int, Boolean>()
+
                 db.getAllObservationDetails(false).filter {
                     Formats.isGeoFormat(it.observation_variable_field_book_format ?: "text")
                 }.mapNotNull {
+                    // observation study ids are strings, the unit model expects an int
+                    val studyId = it.study_id.toIntOrNull() ?: return@mapNotNull null
+                    val active = activeStudies.getOrPut(studyId) {
+                        db.getFieldObject(studyId, false)?.archived == false
+                    }
+                    if (!active) return@mapNotNull null
+
                     // convert to obs. unit model with just the study id and geo_coordinates,
                     // this will allow obs. value coordinate comparison and navigation to the
                     // nearest field
                     ObservationUnitModel(
                         mapOf(
-                            "study_id" to it.study_id,
+                            "study_id" to studyId,
                             "geo_coordinates" to it.value,
                         )
                     )

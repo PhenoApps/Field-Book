@@ -2,6 +2,7 @@ package com.fieldbook.tracker.database.dao
 
 import android.content.ContentValues
 import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.core.content.contentValuesOf
@@ -148,6 +149,16 @@ class StudyDao {
             Log.d(TAG, query)
 
             db.execSQL(query)
+
+            createObservationUnitPropertyIndex(db)
+        }
+
+        /**
+         * CREATE TABLE AS doesn't carry over keys, without this every lookup by id
+         * (e.g. getRangeFromId while navigating/searching plots) scans the whole table.
+         */
+        fun createObservationUnitPropertyIndex(db: SQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS ${sObservationUnitPropertyViewName}_id ON $sObservationUnitPropertyViewName(id)")
         }
 
         fun deleteField(studyId: Int) = withDatabase { db ->

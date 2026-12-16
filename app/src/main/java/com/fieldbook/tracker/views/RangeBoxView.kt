@@ -668,54 +668,36 @@ class RangeBoxView : ConstraintLayout {
     private fun moveToNextUncollectedObs(currentPos: Int, direction: Int, traits: ArrayList<TraitObject>): Int {
 
         val studyId: Int = controller.getPreferences().getInt(GeneralKeys.SELECTED_FIELD_ID, 0)
-        val uniqueName = controller.getPreferences().getString(GeneralKeys.UNIQUE_NAME, "") ?: ""
-        val exportDataCursor = controller.getDatabase().getExportTableDataShort(studyId, uniqueName, traits)
-        val traitNames = traits.map { it.name }
 
-        exportDataCursor?.use { cursor ->
-            // Convert one-based range position to zero-based cursor position
-            val zeroBasedPos = currentPos - 1
-            cursor.moveToPosition(zeroBasedPos)
+        // one query for which traits each unit has values for, building the full export table
+        // (every attribute, trait and formatted value) on each entry move caused ANRs
+        val collected = controller.getDatabase().getCollectedTraitIdsByUnit(studyId, traits.map { it.id })
 
-            // Track the number of rows seen
-            var rowsSeen = 0
-            val totalRows = cursor.count
+        val totalRows = rangeID.size
 
-            while (rowsSeen < totalRows) {
-                // Move in the specified direction
-                val moved = if (direction > 0) cursor.moveToNext() else cursor.moveToPrevious()
+        // Convert one-based range position to zero-based index
+        var index = currentPos - 1
 
-                if (!moved) {
-                    if (direction > 0) {
-                        cursor.moveToFirst()
-                    } else {
-                        cursor.moveToLast()
-                    }
+        for (rowsSeen in 0 until totalRows) {
+
+            // Move in the specified direction, wrapping around the ends
+            index = (index + direction).mod(totalRows)
+
+            val pos = index + 1 // Convert zero-based index back to one-based range position
+
+            // Check for uncollected trait observations, in trait order
+            val unitTraits = collected[rangeID[index]]
+            val missing = traits.firstOrNull { unitTraits == null || it.id !in unitTraits }
+
+            if (missing != null) {
+                controller.getPreferences().edit {
+                    putString(GeneralKeys.LAST_USED_TRAIT, missing.id ?: "")
                 }
-
-                val pos = cursor.position + 1 // Convert zero-based cursor position back to one-based range position
-                rowsSeen++
-
-                // Check for uncollected trait observations
-                for (i in 0 until cursor.columnCount) {
-                    val traitName = cursor.getColumnName(i)
-                    if (traitName in traitNames) {
-                        val value = cursor.getString(i)
-                        if (value == null) {
-                            controller.getPreferences().edit {
-                                putString(
-                                    GeneralKeys.LAST_USED_TRAIT,
-                                    traits.find { it.name == traitName }?.id ?: ""
-                                )
-                            }
-                            if (pos == currentPos) {
-                                // We are back where we started, notify that current entry is only one without data
-                                Utils.makeToast(context, context.getString(R.string.collect_sole_entry_without_data))
-                            }
-                            return pos
-                        }
-                    }
+                if (pos == currentPos) {
+                    // We are back where we started, notify that current entry is only one without data
+                    Utils.makeToast(context, context.getString(R.string.collect_sole_entry_without_data))
                 }
+                return pos
             }
         }
 
