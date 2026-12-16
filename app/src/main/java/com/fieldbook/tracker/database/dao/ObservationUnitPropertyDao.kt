@@ -136,8 +136,21 @@ class ObservationUnitPropertyDao {
 
             val column = "\"${uniqueName.replace("\"", "\"\"")}\""
 
+            // an attribute named "id" shadows the unit id column, CREATE TABLE AS renames ours to id:N
+            val idColumn = db.rawQuery("PRAGMA table_info($sObservationUnitPropertyViewName)", null).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                var unitIdColumn = "id"
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex)
+                    if (name.startsWith("id:", ignoreCase = true)) {
+                        unitIdColumn = "\"${name.replace("\"", "\"\"")}\""
+                    }
+                }
+                unitIdColumn
+            }
+
             db.rawQuery(
-                "SELECT id FROM $sObservationUnitPropertyViewName WHERE $column = ?",
+                "SELECT $idColumn FROM $sObservationUnitPropertyViewName WHERE $column = ?",
                 arrayOf(value)
             ).use { cursor ->
                 val ids = mutableSetOf<Int>()
