@@ -23,6 +23,7 @@ import com.fieldbook.tracker.database.toFirst
 import com.fieldbook.tracker.database.withDatabase
 import com.fieldbook.tracker.objects.FieldObject
 import com.fieldbook.tracker.objects.ImportFormat
+import com.fieldbook.tracker.utilities.FileUtil
 
 
 class StudyDao {
@@ -236,6 +237,7 @@ class StudyDao {
                 null, "null" -> ""
                 else -> observationLevel
             }
+            it.studyDbLevels = this["study_db_levels"]?.toString()
             it.attributeCount = this["attribute_count"]?.toString()
             it.traitCount = this["trait_count"]?.toString()
             it.observationCount = this["observation_count"]?.toString()
@@ -350,6 +352,24 @@ class StudyDao {
 
 
         /**
+         * The name a BrAPI field is saved with: the study's name and the observation level, a study has one field
+         * per level. Exports and media folders use the name, so it has to be different for every field.
+         * Different studies can share a name, the study id is added if one already has this name and level.
+         * The alias shown in the app stays the study's name.
+         */
+        private fun brapiFieldName(field: FieldObject): String {
+
+            val studyName: String = field.name ?: field.studyDbId.orEmpty()
+
+            val name = withNameSuffix(studyName, field.observationLevel)
+
+            return if (checkFieldName(name) == -1) name else withNameSuffix(name, field.studyDbId)
+        }
+
+        private fun withNameSuffix(name: String, suffix: String?) =
+            if (suffix.isNullOrBlank()) name else "${name}_${FileUtil.sanitizeFileName(suffix)}"
+
+        /**
          * This function uses a field object to create a exp/study row in the database.
          * Columns are new observation unit attribute names that are inserted as well.
          */
@@ -360,9 +380,12 @@ class StudyDao {
                 field.studyDbId
             ) else -1
 
-            val nameExists = getAllFieldObjects("study_name").any { it.name == field.name }
+            //brapi fields are given their own name below, uniqueness is checked above
+            val nameExists = !fromBrapi && getAllFieldObjects("study_name").any { it.name == field.name }
 
             if (sid == -1 && !nameExists) {
+
+                if (fromBrapi) field.name = brapiFieldName(field)
 
                 db.beginTransaction()
 
@@ -385,6 +408,7 @@ class StudyDao {
                     put("study_source", field.dataSource)
                     put("count", field.entryCount)
                     put("observation_levels", field.observationLevel)
+                    put("study_db_levels", field.studyDbLevels)
                     put("trial_name", field.trialName)
                     put("start_corner", field.startCorner)
                     put("walking_direction", field.walkingDirection)
@@ -422,12 +446,38 @@ class StudyDao {
         /**
          * This function should always be called within a transaction.
          */
-        fun createFieldData(studyId: Int, columns: List<String>, data: List<String>) = withDatabase { db ->
+        fun createFieldData(studyId: Int, columns: List<String>, data: List<String>) =
+            createFieldDataRows(studyId, columns, listOf(data))
+
+        /**
+         * Inserts many rows, looking up the unique column and attribute ids once rather than per row.
+         * This function should always be called within a transaction.
+         */
+        fun createFieldDataRows(studyId: Int, columns: List<String>, rows: List<List<String>>) = withDatabase { db ->
 
             val names = getNames(studyId)!!
 
             //input data corresponds to original database column names
             val uniqueIndex = columns.indexOf(names.unique)
+
+            //geo coordinates are stored on the unit rather than as an attribute value
+            val attrIds = columns.map {
+                if (it == "geo_coordinates") -1 else ObservationUnitAttributeDao.getIdByName(it)
+            }
+
+            rows.forEach { data ->
+                insertFieldDataRow(db, studyId, columns, data, uniqueIndex, attrIds)
+            }
+        }
+
+        private fun insertFieldDataRow(
+            db: SQLiteDatabase,
+            studyId: Int,
+            columns: List<String>,
+            data: List<String>,
+            uniqueIndex: Int,
+            attrIds: List<Int>
+        ) {
 
             //check if data size matches the columns size, on mismatch fill with dummy data
             //mainly fixes issues with BrAPI when xtype/ytype and row/col values are not given
@@ -457,12 +507,11 @@ class StudyDao {
             columns.forEachIndexed { index, it ->
 
                 if (it != "geo_coordinates") {
-                    val attrId = ObservationUnitAttributeDao.getIdByName(it)
 
                     db.insert(ObservationUnitValue.tableName, null, contentValuesOf(
                         Study.FK to studyId,
                         ObservationUnit.FK to rowid,
-                        ObservationUnitAttribute.FK to attrId,
+                        ObservationUnitAttribute.FK to attrIds[index],
                         "observation_unit_value_name" to actualData[index]
                     ))
                 }
@@ -475,6 +524,16 @@ class StudyDao {
                 put("count", getCount(studyId))
                 put("date_import", getTime())
             }, "${Study.PK} = ?", arrayOf("$studyId"))
+        }
+
+        /**
+         * Replaces the recorded observation levels (json array) on every field imported from the BrAPI study.
+         */
+        fun updateStudyDbLevels(studyDbId: String, levels: String) = withDatabase { db ->
+
+            db.update(Study.tableName, contentValuesOf(
+                "study_db_levels" to levels
+            ), "study_db_id = ?", arrayOf(studyDbId))
         }
 
         fun updateEditDate(studyId: Int) = withDatabase { db ->
