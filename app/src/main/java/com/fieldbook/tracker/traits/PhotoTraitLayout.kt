@@ -163,7 +163,8 @@ open class PhotoTraitLayout : CameraTrait {
         }
     }
 
-    private fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
+    // Overridable hook: wires the shutter once CameraX is bound, with or without a live preview.
+    protected open fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
 
         setupCaptureButton {
 
