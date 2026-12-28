@@ -1219,29 +1219,19 @@ public class BrAPIServiceV2 extends AbstractBrAPIService implements BrAPIService
 
             newObservation.setLastSyncedTime(OffsetDateTime.now()); // Use current time as sync time
 
-            //search imported obs references for first field book id
+            //search imported obs references for the first field book id and the first device id,
+            //uploads send both and the re-sync check needs both to recognize an observation
             List<BrAPIExternalReference> references = brapiObservation.getExternalReferences();
             if (references != null && !references.isEmpty()) {
                 for (BrAPIExternalReference ref : references) {
                     String source = ref.getReferenceSource();
-                    if (source != null && source.equals(fieldBookReferenceSource)) {
-                        String id = ref.getReferenceID();
-                        if (id != null && !id.isEmpty()) {
-                            newObservation.setFieldBookDbId(id);
-                            break;
-                        }
+                    String id = getPrioritizedValue(ref.getReferenceID(), ref.getReferenceId());
+                    if (source == null || id == null || id.isEmpty()) continue;
 
-                        String refId = ref.getReferenceId();
-                        if (refId != null && !refId.isEmpty()) {
-                            newObservation.setFieldBookDbId(refId);
-                            break;
-                        }
-                    } else if (source != null && source.equals(fieldBookDeviceReferenceSource)) {
-                        String deviceId = getPrioritizedValue(ref.getReferenceID(), ref.getReferenceId());
-                        if (deviceId != null && !deviceId.isEmpty()) {
-                            newObservation.setOriginDeviceId(deviceId);
-                            break;
-                        }
+                    if (source.equals(fieldBookReferenceSource) && newObservation.getFieldBookDbId() == null) {
+                        newObservation.setFieldBookDbId(id);
+                    } else if (source.equals(fieldBookDeviceReferenceSource) && newObservation.getOriginDeviceId() == null) {
+                        newObservation.setOriginDeviceId(id);
                     }
                 }
             }

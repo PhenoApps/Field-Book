@@ -25,6 +25,7 @@ import androidx.preference.PreferenceManager;
 
 import com.fieldbook.tracker.BuildConfig;
 import com.fieldbook.tracker.R;
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiCollectGate;
 import com.fieldbook.tracker.adapters.ImageListAdapter;
 import com.fieldbook.tracker.database.DataHelper;
 import com.fieldbook.tracker.database.models.ObservationModel;
@@ -106,6 +107,8 @@ public class ConfigActivity extends ThemedActivity {
     public ExportUtil exportUtil;
     @Inject
     public FuzzySearch fuzzySearch;
+    @Inject
+    BrapiCollectGate collectGate;
     Handler mHandler = new Handler();
     boolean doubleBackToExitPressedOnce = false;
     ListView settingsList;
@@ -175,7 +178,7 @@ public class ConfigActivity extends ThemedActivity {
         if (sentIntent != null && sentIntent.getExtras() != null) {
             int loadFieldId = sentIntent.getExtras().getInt(LOAD_FIELD_ID, -1);
             if (loadFieldId != -1) {
-                startActivity(new Intent(this, CollectActivity.class));
+                openCollect();
             }
         }
     }
@@ -388,9 +391,15 @@ public class ConfigActivity extends ThemedActivity {
         FieldObject field = database.getFieldObject(selectedField);
 
         if (field != null && field.getDateImport() != null && !field.getDateImport().isEmpty()) {
-            Intent intent = new Intent(this, CollectActivity.class);
-            startActivity(intent);
+            openCollect();
         }
+    }
+
+    /**
+     * Opens Collect once any automatic sync has saved the data it is downloading.
+     */
+    private void openCollect() {
+        collectGate.openWhenReady(this, () -> startActivity(new Intent(this, CollectActivity.class)));
     }
 
     @Override

@@ -1,7 +1,10 @@
 package com.fieldbook.tracker.activities
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
@@ -12,6 +15,7 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,7 +25,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
 import androidx.cardview.widget.CardView
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.fieldbook.tracker.R
 import com.fieldbook.tracker.brapi.service.BrAPIService
 import com.fieldbook.tracker.database.DataHelper
@@ -34,19 +40,29 @@ import com.fieldbook.tracker.preferences.GeneralKeys
 import com.fieldbook.tracker.preferences.PreferenceKeys
 import com.fieldbook.tracker.utilities.export.ExportUtil
 import com.fieldbook.tracker.utilities.FileUtil
+import com.fieldbook.tracker.utilities.DateResult
 import com.fieldbook.tracker.utilities.SemanticDateUtil
 import com.google.android.material.chip.Chip
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pub.devrel.easypermissions.EasyPermissions
 import javax.inject.Inject
 import androidx.core.view.isGone
 import androidx.core.content.edit
+import com.fieldbook.tracker.activities.brapi.BrapiAuthActivity
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiAutoSyncManager
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiAutoSyncManager.AutoSyncStatus
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiCollectGate
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiSyncActivity
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiSyncEngine
 import com.fieldbook.tracker.utilities.InsetHandler
 
 @AndroidEntryPoint
@@ -54,6 +70,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
 
     companion object {
         const val PERMISSIONS_REQUEST_TRAIT_DATA = 9950
+        private const val AUTO_SYNC_REQUESTED = "auto_sync_requested"
     }
 
     @Inject
@@ -65,6 +82,15 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
     @Inject
     lateinit var exportUtil: ExportUtil
 
+    @Inject
+    lateinit var syncEngine: BrapiSyncEngine
+
+    @Inject
+    lateinit var autoSyncManager: BrapiAutoSyncManager
+
+    @Inject
+    lateinit var collectGate: BrapiCollectGate
+
     private var toolbar: Toolbar? = null
     private var fieldId: Int? = null
     private var fieldObject: FieldObject? = null
@@ -75,6 +101,8 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
     private lateinit var lastEditTextView: TextView
     private lateinit var lastExportTextView: TextView
     private lateinit var lastSyncTextView: TextView
+    private lateinit var syncIconImageView: ImageView
+    private var syncIconAnimator: ObjectAnimator? = null
     private lateinit var cardViewCollect: CardView
     private lateinit var cardViewExport: CardView
     private lateinit var cardViewSync: CardView
@@ -90,10 +118,39 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
     private lateinit var studyGroupNameChip: Chip
     private var fieldDetailsJob: Job? = null
 
+    // Observations not on the server yet, null until counted or when the field cannot sync here.
+    private var unsyncedCounts: BrapiSyncEngine.UnsyncedCounts? = null
+
+    // Sync on open fires once per visit, not on every resume or rotation.
+    private var autoSyncRequested = false
+
+    // Collect was started but this screen has not paused yet, see requestAutoSync.
+    private var openingCollect = false
+
     private val brapiSyncIntentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
+        // An automatic sync still running when the sync screen opened leaves its note after the
+        // screen cleared the last one, though the screen has listed the same items. onResume
+        // reloads the card.
+        fieldId?.let { autoSyncManager.clearStatus(it) }
+    }
 
+    // Started from the sync card when the last automatic sync was rejected for authorization.
+    private val brapiAuthLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+
+        val id = fieldId ?: return@registerForActivityResult
+        autoSyncManager.clearStatus(id)
+
+        // The user tapped the card to sync, so carry on with that sync now they are logged in.
+        if (autoSyncManager.canSync()) {
+            autoSyncManager.requestSync(id)
+        } else {
+            renderSyncStatus()
+        }
     }
 
     override fun onCreateView(
@@ -107,6 +164,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         lastExportTextView = rootView.findViewById(R.id.lastExportTextView)
         cardViewSync = rootView.findViewById(R.id.cardViewSync)
         lastSyncTextView = rootView.findViewById(R.id.lastSyncTextView)
+        syncIconImageView = rootView.findViewById(R.id.syncIconImageView)
         sourceChip = rootView.findViewById(R.id.sourceChip)
         originalNameChip = rootView.findViewById(R.id.originalNameChip)
         entryCountChip = rootView.findViewById(R.id.entryCountChip)
@@ -198,17 +256,53 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         return rootView
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        autoSyncRequested = savedInstanceState?.getBoolean(AUTO_SYNC_REQUESTED, false) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(AUTO_SYNC_REQUESTED, autoSyncRequested)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         rootView.setOnTouchListener { v, event ->
             // Consume touch event to prevent propagation to FieldEditor/FieldArchived RecyclerView
             true
         }
+
+        // Follows automatic syncs of this field, including one still running from an earlier visit.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var previous: AutoSyncStatus? = null
+                autoSyncManager.status
+                    .map { statuses -> fieldId?.let { statuses[it] } }
+                    .distinctUntilChanged()
+                    .collect { status ->
+                        // A sync that finished while this screen was stopped is picked up by the
+                        // reload in onResume, only one seen finishing here needs its own reload.
+                        if (status is AutoSyncStatus.Done && previous is AutoSyncStatus.Running) {
+                            loadFieldDetails()
+                        } else {
+                            renderSyncStatus()
+                        }
+                        previous = status
+                    }
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        openingCollect = false
         loadFieldDetails()
+    }
+
+    override fun onDestroyView() {
+        setSyncIconSpinning(false)
+        super.onDestroyView()
     }
 
     override fun onSyncComplete() {
@@ -236,8 +330,9 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             return
         }
 
-        // Resolved here rather than inside the coroutine: the load can outlive the fragment's
-        // view, and viewLifecycleOwner throws once that happens.
+        // Both are resolved here rather than inside the coroutine: the load can outlive the
+        // fragment's view, and requireContext()/viewLifecycleOwner throw once that happens.
+        val context = context ?: return
         val lifecycleOwner = viewLifecycleOwnerLiveData.value ?: return
 
         // Overlapping loads must not interleave. onResume and a sync completing can both land
@@ -258,6 +353,24 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             // while the Insights card's totals are counted.
             updateFieldData(field, studyGroupName)
             setupToolbar(field)
+            requestAutoSync(field, context)
+
+            // Counted alongside the Insights totals, it reads the same observations the sync screen does.
+            // A failed count only leaves the card without it, it must not cancel the whole load.
+            val localStatusDeferred = if (canShowSyncStatus(field, context)) {
+                async(Dispatchers.IO) {
+                    try {
+                        syncEngine.loadLocalStatus(id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("FieldDetailFragment", "Failed to count unsynced observations", e)
+                        null
+                    }
+                }
+            } else {
+                null
+            }
 
             // Insights leaves out NA and blank values, so its card is counted with its own query
             // rather than from the study's totals, which include them.
@@ -266,6 +379,193 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             }
             insightsSummaryTextView.text =
                 getString(R.string.field_data_summary, insightObservations, insightTraits)
+
+            val localStatus = localStatusDeferred?.await()
+            unsyncedCounts = localStatus?.unsyncedCounts(syncEngine.knownUploadSupport())
+            renderSyncStatus()
+
+            // What the server accepts can take until the request times out on a weak connection, so
+            // the count is already shown, and split once the server has answered.
+            if (localStatus != null && unsyncedCounts?.sendable != 0) {
+                val support = try {
+                    withContext(Dispatchers.IO) { syncEngine.uploadSupport() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FieldDetailFragment", "Failed to check which uploads the server accepts", e)
+                    return@launch
+                }
+                unsyncedCounts = localStatus.unsyncedCounts(support)
+                renderSyncStatus()
+            }
+        }
+    }
+
+    /**
+     * The unsynced count only means something for a BrAPI field from the configured server. For
+     * any other, every observation is categorized as from the wrong source and the count would be
+     * a misleading zero.
+     */
+    private fun canShowSyncStatus(field: FieldObject, context: Context): Boolean =
+        field.dataSourceFormat == ImportFormat.BRAPI
+                && preferences.getBoolean(PreferenceKeys.BRAPI_ENABLED, false)
+                && BrAPIService.checkMatchBrapiUrl(context, field.dataSource)
+
+    private fun requestAutoSync(field: FieldObject, context: Context) {
+
+        if (autoSyncRequested) return
+
+        // The field can finish loading after the user has gone on to Collect, which a sync must not
+        // save data under. onResume loads the field again, so the sync runs on the way back.
+        if (openingCollect || !isResumed) return
+
+        if (!preferences.getBoolean(PreferenceKeys.BRAPI_SYNC_ON_FIELD_OPEN, false)) return
+        if (!canShowSyncStatus(field, context) || !autoSyncManager.canSync()) return
+
+        autoSyncRequested = true
+        autoSyncManager.requestSync(field.studyId)
+    }
+
+    /**
+     * The sync card's details line and icon, as a single sentence. Something that needs the user,
+     * a failed sync or observations left for review, takes priority over the unsynced count and
+     * swaps the sync icon for an alert. While an automatic sync runs the icon spins instead.
+     */
+    private fun renderSyncStatus() {
+
+        val context = context ?: return
+        val field = fieldObject ?: return
+
+        val lastSync = field.dateSync
+        val date = if (!lastSync.isNullOrEmpty()) {
+            SemanticDateUtil.getSemanticDate(context, lastSync)
+        } else {
+            getString(R.string.no_activity)
+        }
+
+        if (!canShowSyncStatus(field, context)) {
+            setSyncIconSpinning(false)
+            syncIconImageView.setImageResource(R.drawable.ic_field_sync)
+            lastSyncTextView.text = date
+            return
+        }
+
+        val status = autoSyncManager.status.value[field.studyId]
+        val result = (status as? AutoSyncStatus.Done)?.result
+        val count = unsyncedCounts?.sendable
+        val unsupported = unsyncedCounts?.unsupported ?: 0
+
+        val needsAttention = result != null && (result.error != null || result.needsReview > 0)
+
+        setSyncIconSpinning(status is AutoSyncStatus.Running)
+        syncIconImageView.setImageResource(
+            if (needsAttention) R.drawable.ic_alert_rhombus else R.drawable.ic_field_sync
+        )
+
+        // What the last automatic sync left behind. It is a snapshot from that sync, so it is added
+        // to the live count rather than replacing it, otherwise new data would never show up.
+        val clause = when {
+            result?.error != null -> getString(R.string.brapi_sync_clause_auto_failed)
+            result != null && result.needsReview > 0 -> resources.getQuantityString(
+                R.plurals.brapi_sync_clause_needs_review,
+                result.needsReview,
+                result.needsReview
+            )
+            else -> null
+        }
+
+        // Data the server does not accept is never synced, so it is named apart from the count of
+        // what still can be rather than leaving the field looking unsynced forever.
+        val server = preferences.getString(PreferenceKeys.BRAPI_DISPLAY_NAME, null) ?: "BrAPI"
+        val unsupportedClause = if (unsupported > 0) {
+            resources.getQuantityString(R.plurals.brapi_sync_clause_unsupported, unsupported, unsupported, server)
+        } else {
+            null
+        }
+
+        fun withUnsupported(text: String) = if (unsupportedClause == null) {
+            text
+        } else {
+            getString(R.string.brapi_sync_status_with_clause, text, unsupportedClause)
+        }
+
+        lastSyncTextView.text = when {
+            status is AutoSyncStatus.Running -> getString(R.string.brapi_sync_in_progress)
+            // Tapping the card logs in while this shows, so it is never mixed with anything else.
+            result?.error == BrapiSyncEngine.AutoSyncError.UNAUTHORIZED -> getString(R.string.brapi_error_unauthorized)
+            count != null && count > 0 -> {
+                val unsynced = resources.getQuantityString(R.plurals.brapi_sync_unsynced_count, count, count)
+                withUnsupported(
+                    if (clause == null) unsynced else getString(R.string.brapi_sync_status_with_clause, unsynced, clause)
+                )
+            }
+            result?.error != null -> withUnsupported(getString(R.string.brapi_sync_auto_failed))
+            result != null && result.needsReview > 0 -> withUnsupported(
+                resources.getQuantityString(
+                    R.plurals.brapi_sync_needs_review,
+                    result.needsReview,
+                    result.needsReview
+                )
+            )
+            unsupported > 0 -> resources.getQuantityString(
+                R.plurals.brapi_sync_unsupported_count,
+                unsupported,
+                unsupported,
+                server
+            )
+            // Nothing left to upload only reads as synced once a sync has actually happened.
+            count == 0 && !lastSync.isNullOrEmpty() -> allSyncedText(context, lastSync)
+            else -> date
+        }
+    }
+
+    /**
+     * Whether the card is showing that the server rejected the last automatic sync's credentials.
+     */
+    private fun isAuthorizationRequired(field: FieldObject): Boolean {
+        val status = autoSyncManager.status.value[field.studyId] as? AutoSyncStatus.Done
+        return status?.result?.error == BrapiSyncEngine.AutoSyncError.UNAUTHORIZED
+    }
+
+    private fun allSyncedText(context: Context, lastSync: String): String {
+
+        val semanticDate = SemanticDateUtil.calculateSemanticValue(lastSync)
+
+        return when (semanticDate.result) {
+            DateResult.TODAY -> getString(R.string.brapi_sync_all_synced_today)
+            DateResult.YESTERDAY -> getString(R.string.brapi_sync_all_synced_yesterday)
+            DateResult.THIS_YEAR -> getString(
+                R.string.brapi_sync_all_synced_on,
+                SemanticDateUtil.getSemanticDate(context, lastSync)
+            )
+            DateResult.YEARS_AGO -> resources.getQuantityString(
+                R.plurals.brapi_sync_all_synced_years_ago,
+                semanticDate.yearsAgo,
+                semanticDate.yearsAgo
+            )
+            DateResult.INVALID_DATE -> getString(R.string.brapi_sync_all_synced)
+        }
+    }
+
+    private fun setSyncIconSpinning(spinning: Boolean) {
+
+        if (spinning) {
+
+            if (syncIconAnimator?.isRunning == true) return
+
+            // Counterclockwise, the direction the icon's arrows point.
+            syncIconAnimator = ObjectAnimator.ofFloat(syncIconImageView, View.ROTATION, 0f, -360f).apply {
+                duration = 1000L
+                repeatCount = ObjectAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                start()
+            }
+
+        } else {
+
+            syncIconAnimator?.cancel()
+            syncIconAnimator = null
+            syncIconImageView.rotation = 0f
         }
     }
 
@@ -291,7 +591,11 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             cardViewSync.setOnClickListener {
                 if (preferences.getBoolean(PreferenceKeys.BRAPI_ENABLED, false)) {
                     if (BrAPIService.checkMatchBrapiUrl(requireContext(), field.dataSource)) {
-                        startSync(field)
+                        if (isAuthorizationRequired(field)) {
+                            brapiAuthLauncher.launch(Intent(context, BrapiAuthActivity::class.java))
+                        } else {
+                            startSync(field)
+                        }
                     } else {
                         showWrongSourceDialog(field)
                     }
@@ -334,12 +638,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             getString(R.string.no_activity)
         }
 
-        val lastSync = field.dateSync
-        lastSyncTextView.text = if (!lastSync.isNullOrEmpty()) {
-            SemanticDateUtil.getSemanticDate(requireContext(), lastSync)
-        } else {
-            getString(R.string.no_activity)
-        }
+        renderSyncStatus()
 
 
         studyGroupNameChip.visibility = View.GONE
@@ -534,7 +833,11 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         }
     }
 
-    fun startCollectActivity() {
+    /**
+     * @param onHandled called once Collect has been opened, or right away when it cannot be. Opening
+     * can wait for an automatic sync, see [BrapiCollectGate].
+     */
+    fun startCollectActivity(onHandled: () -> Unit = {}) {
         var perms = arrayOf<String?>(
             Manifest.permission.VIBRATE,
             Manifest.permission.RECORD_AUDIO,
@@ -552,8 +855,15 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         }
         if (EasyPermissions.hasPermissions(requireActivity(), *perms)) {
             if (fieldObject?.dateImport?.isNotEmpty() == true) {
-                val intent = Intent(context, CollectActivity::class.java)
-                startActivity(intent)
+                collectGate.openWhenReady(requireActivity()) {
+                    if (isAdded) {
+                        openingCollect = true
+                        startActivity(Intent(requireContext(), CollectActivity::class.java))
+                        onHandled()
+                    }
+                }
+            } else {
+                onHandled()
             }
         } else {
             // Do not have permissions, request them now
@@ -561,6 +871,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
                 this, getString(R.string.permission_rationale_trait_features),
                 PERMISSIONS_REQUEST_TRAIT_DATA, *perms
             )
+            onHandled()
         }
     }
 
@@ -588,8 +899,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             val archivedActivity = activity as? FieldArchivedActivity
             if (archivedActivity != null) {
                 // start collect while still attached, finishing first detaches this fragment
-                startCollectActivity()
-                archivedActivity.finish()
+                startCollectActivity { archivedActivity.finish() }
             } else {
                 Handler(Looper.getMainLooper()).postDelayed({
                     if (isAdded) startCollectActivity()

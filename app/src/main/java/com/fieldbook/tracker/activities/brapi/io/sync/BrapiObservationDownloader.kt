@@ -49,6 +49,9 @@ class BrapiObservationDownloader @Inject constructor(
 
     companion object {
         private const val TAG = "BrapiObsDownloader"
+
+        // rows written between checks for other threads waiting for the database
+        private const val YIELD_INTERVAL = 200
     }
 
     /**
@@ -165,6 +168,10 @@ class BrapiObservationDownloader @Inject constructor(
      *
      * The field's highest reps are read once and counted up in memory, and the inserts are written
      * in one transaction, rather than a rep query and a commit for each observation.
+     *
+     * The transaction gives way to other screens that need the database, a large save would freeze
+     * them otherwise. If it is interrupted the rows committed so far stay, and the next download
+     * skips them. The field must not be collected on meanwhile, the reps are not read again.
      */
     fun insert(
         field: FieldObject,
@@ -184,12 +191,15 @@ class BrapiObservationDownloader @Inject constructor(
 
         try {
 
-            observations.forEach { obs ->
+            observations.forEachIndexed { index, obs ->
+
+                if (index > 0 && index % YIELD_INTERVAL == 0) dataHelper.yieldTransaction()
 
                 obs.internalVariableDbId = obs.variableDbId
 
                 // Store categorical BrAPI values using Field Book's internal JSON format.
-                obs.value = normalizeValue(obs, traitsById)
+                // The observation keeps its BrAPI value, a sync still compares it with local ones.
+                val value = normalizeValue(obs, traitsById)
 
                 val key = obs.unitDbId.orEmpty() to obs.internalVariableDbId.orEmpty()
                 val rep = (maxReps[key] ?: 0) + 1
@@ -198,7 +208,7 @@ class BrapiObservationDownloader @Inject constructor(
                 dataHelper.insertObservation(
                     obs.unitDbId,
                     obs.internalVariableDbId,
-                    obs.value ?: "",
+                    value,
                     obs.collector ?: "",
                     "",
                     "",
@@ -272,12 +282,13 @@ class BrapiObservationDownloader @Inject constructor(
 
             studyFields.forEach { field ->
 
-                //skip observations the field already has, so a repeated download doesn't add reps
+                //skip observations the field already has, so a repeated download doesn't add reps,
+                //and blank ones, which have nothing to show and aren't listed as existing
                 val existingDbIds = dataHelper.getBrAPIExportData(field.studyId, hostUrl)
                     .values.flatten().mapNotNullTo(hashSetOf()) { it.dbId }
 
                 val newObservations = filterToField(field.studyId, observations)
-                    .filter { it.dbId !in existingDbIds }
+                    .filter { it.dbId !in existingDbIds && !it.value.isNullOrBlank() }
 
                 insert(field, newObservations, traitsById)
 

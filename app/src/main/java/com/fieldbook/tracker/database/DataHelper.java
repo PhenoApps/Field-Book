@@ -439,6 +439,17 @@ public class DataHelper {
 
     }
 
+    /**
+     * The rep shown when repeated measures is off: the highest rep, so a value downloaded on top of
+     * a local one is the one displayed and edited. "1" when nothing has been recorded yet.
+     */
+    public String getLatestRep(String studyId, String unit, String traitDbId) {
+
+        open();
+
+        return ObservationDao.Companion.getLatestRepeatedValue(studyId, unit, traitDbId);
+    }
+
     public int getMaxPositionFromTraits() {
 
         open();
@@ -508,6 +519,9 @@ public class DataHelper {
      * @return Map containing categorized observations
      */
     public Map<String, List<Observation>> getBrAPIExportData(int fieldId, String hostUrl) {
+
+        open();
+
         return ObservationDao.Companion.getBrAPIExportData(Integer.toString(fieldId), hostUrl);
     }
 
@@ -585,6 +599,20 @@ public class DataHelper {
         ObservationDao.Companion.updateObservationsByBrapiId(observations);
     }
 
+    public void markObservationsSynced(List<Observation> observations) {
+
+        open();
+
+        ObservationDao.Companion.markObservationsSynced(observations);
+    }
+
+    public Set<String> updateUneditedObservationsByBrapiId(List<Observation> observations) {
+
+        open();
+
+        return ObservationDao.Companion.updateUneditedObservationsByBrapiId(observations);
+    }
+
     public void updateObservationsByFieldBookId(List<Observation> observations) {
 
         open();
@@ -610,6 +638,13 @@ public class DataHelper {
     public ObservationUnitModel[] getObservationUnitsBySearchAttribute(int studyId, String searchValue) {
         open();
         return ObservationUnitDao.Companion.getBySearchAttribute(studyId, searchValue);
+    }
+
+    public void markImageCreated(String fieldBookDbId, String dbId) {
+
+        open();
+
+        ObservationDao.Companion.markImageCreated(fieldBookDbId, dbId);
     }
 
     public Map<Integer, List<kotlin.Pair<String, String>>> getObservationUnitSearchAttributeValues() {
@@ -1125,6 +1160,9 @@ public class DataHelper {
     }
 
     public void updateSyncDate(int studyId) {
+
+        open();
+
         StudyDao.Companion.updateSyncDate(studyId);
     }
 
@@ -1551,6 +1589,14 @@ public class DataHelper {
 
     public void beginTransaction() {
         openHelper.getWritableDatabase().beginTransaction();
+    }
+
+    /**
+     * Lets other threads waiting for the database use it, for long transactions. When any are
+     * waiting, what was written so far is committed and the transaction continues after them.
+     */
+    public void yieldTransaction() {
+        openHelper.getWritableDatabase().yieldIfContendedSafely();
     }
 
     public void endTransaction() {
