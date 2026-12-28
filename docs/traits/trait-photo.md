@@ -24,6 +24,7 @@ Field Book allows photos to be captured from different camera sources including 
 
 ## Collect layout
 
+<!-- TODO: replace collect_photo_joined.png, it still shows the old System Photo Settings dialog. Show the zoom chip on the preview, and the new settings dialog with the Default camera selected. -->
 <figure class="image">
   <img class="screenshot" src="../_static/images/traits/formats/collect_photo_joined.png" width="700px">
   <figcaption class="screenshot-caption"><i>Photo trait collection interface and settings (system camera)</i></figcaption> 
@@ -71,6 +72,8 @@ Options that the device's camera doesn't support are hidden.
   The `.jpg` is still the recorded observation, and the `.dng` is included in media exports and deleted along with its photo.
   DNG files are large, often 10 to 25 MB each.
 
+<!-- TODO: add collect_photo_advanced_joined.png, showing the settings dialog with Exposure set to Locked and to Manual side by side. Use a device that supports manual sensor control and RAW, so the ISO and shutter speed sliders and the RAW option are visible. -->
+
 ### Zoom
 
 When the Default camera is selected, a zoom chip such as `1x` appears at the bottom of the preview, and tapping it moves to the next zoom level.
@@ -81,6 +84,8 @@ The zoom level is saved for the current trait, so every photo for the trait has 
 On another device, or after switching between the front and back cameras, the closest available level is used.
 Set the crop region at the zoom level the trait will use, because the crop is applied to the zoomed photo.
 Digital zoom does not crop `.dng` files, which always contain the full image from the lens in use.
+
+<!-- TODO: add collect_photo_zoom_framed.png, showing the expanded camera with the zoom bar above the shutter. Use a device with several lenses, so there is more than one zoom level. -->
 
 ## External devices
 
