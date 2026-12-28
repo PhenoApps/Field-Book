@@ -14,10 +14,6 @@ class StudyDbLevelsMigratorVersion22 : FieldBookMigrator {
     }
 
     override fun migrate(db: SQLiteDatabase): Result<Any> = runCatching {
-        try {
-            db.execSQL("ALTER TABLE studies ADD COLUMN study_db_levels TEXT")
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        db.execSQL("ALTER TABLE studies ADD COLUMN study_db_levels TEXT")
     }
 }
