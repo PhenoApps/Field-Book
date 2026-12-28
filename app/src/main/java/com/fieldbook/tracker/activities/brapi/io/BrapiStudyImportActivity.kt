@@ -359,6 +359,12 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
     private fun toAttributeName(name: String) =
         DataHelper.replaceSpecialChars(name).replace(Regex("[,\\s]+"), " ").trim()
 
+    /**
+     * File imports reject protected names, e.g. id, but users can't edit the server's data so they are renamed here.
+     */
+    private fun renameIfProtected(name: String) =
+        if (DataHelper.isProtectedColumnName(name)) "BrAPI $name" else name
+
     private fun getAttributes(studyDbId: String): Map<String, Map<String, String>> {
 
         val unitAttributes = hashMapOf<String, Map<String, String>>()
@@ -378,7 +384,7 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
             unit.additionalInfo?.entrySet()?.forEach { (key, value) ->
                 try {
-                    val name = toAttributeName(key)
+                    val name = renameIfProtected(toAttributeName(key))
                     value?.takeIf { name.isNotEmpty() && (it.isJsonPrimitive || it.isJsonArray) }
                         ?.asString
                         ?.takeIf { it.isNotEmpty() }
@@ -413,11 +419,11 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
                 position.observationLevelRelationships?.forEach { level ->
                     val name = level.levelName?.let { toAttributeName(it) }
                     if (!name.isNullOrEmpty()) {
-                        attributes[name.replaceFirstChar {
+                        attributes[renameIfProtected(name.replaceFirstChar {
                             if (it.isLowerCase()) it.titlecase(
                                 Locale.getDefault()
                             ) else it.toString()
-                        }] = level.levelCode
+                        })] = level.levelCode
                     }
                 }
 

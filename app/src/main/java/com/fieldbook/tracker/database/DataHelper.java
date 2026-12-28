@@ -200,6 +200,32 @@ public class DataHelper {
     }
 
     /**
+     * Checks whether a column name can't be imported as an observation unit attribute (issue 1478).
+     * Attributes become columns of the ObservationUnitProperty table, which has its own id and geo_coordinates.
+     * geo_coordinates is allowed with exact casing only, since it maps to the built-in column.
+     * Compared case-insensitively since sqlite column names are.
+     */
+    public static boolean isProtectedColumnName(String name) {
+
+        if (name.equalsIgnoreCase("id")) return true;
+
+        return name.equalsIgnoreCase("geo_coordinates") && !name.equals("geo_coordinates");
+    }
+
+    /**
+     * @return the first protected column name in the list, or null if none are protected
+     */
+    public static String findProtectedColumnName(Iterable<String> names) {
+
+        for (String name : names) {
+
+            if (name != null && isProtectedColumnName(name)) return name;
+        }
+
+        return null;
+    }
+
+    /**
      * Issue 753, lat/lngs are saved in the incorrect order and need to be swapped
      */
     public void fixGeoCoordinates(SQLiteDatabase db) {

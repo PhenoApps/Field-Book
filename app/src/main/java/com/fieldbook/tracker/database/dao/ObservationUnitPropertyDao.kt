@@ -15,6 +15,8 @@ import com.fieldbook.tracker.database.Migrator.ObservationUnitValue
 import com.fieldbook.tracker.database.Migrator.ObservationVariable
 import com.fieldbook.tracker.database.Migrator.Study
 import com.fieldbook.tracker.database.query
+import com.fieldbook.tracker.database.sqlIdentifier
+import com.fieldbook.tracker.database.sqlLiteral
 import com.fieldbook.tracker.database.toFirst
 import com.fieldbook.tracker.database.toTable
 import com.fieldbook.tracker.database.withDatabase
@@ -239,8 +241,9 @@ class ObservationUnitPropertyDao {
                 val varSelectAttributes =
                     arrayOf("observation_variable_name", "observation_variable_field_book_format")
 
+                //prefixed so they don't replace an attribute with the same name, e.g. rep, in the row maps below
                 val query = """
-                    SELECT $unitSelectAttributes, ${obsSelectAttributes.joinToString { "obs.`$it` AS `$it`" }}, ${varSelectAttributes.joinToString { "vars.`$it` AS `$it`" }}
+                    SELECT $unitSelectAttributes, ${obsSelectAttributes.joinToString { "obs.`$it` AS `obs:$it`" }}, ${varSelectAttributes.joinToString { "vars.`$it` AS `obs:$it`" }}
                     FROM observations AS obs
                     LEFT JOIN observation_units AS units ON units.observation_unit_db_id = obs.observation_unit_id
                     LEFT JOIN observation_units_values AS vals ON units.internal_id_observation_unit = vals.observation_unit_id
@@ -260,22 +263,22 @@ class ObservationUnitPropertyDao {
                 order.map { table[it] }.forEach { row ->
                     cursor.addRow(fieldList.map { row[it] } + traitRequiredFields.map {
                         when (it) {
-                            "trait" -> row["observation_variable_name"]
+                            "trait" -> row["obs:observation_variable_name"]
                             "userValue" -> {
-                                val name = row["observation_variable_name"]
+                                val name = row["obs:observation_variable_name"]
                                 val trait = traits.find { t -> t.name == name }
-                                val value = row["value"]
+                                val value = row["obs:value"]
                                 if (trait == null) {
                                     value
                                 } else processor.processValue(value.toString(), trait)
                             }
-                            "timeTaken" -> row["observation_time_stamp"]
-                            "person" -> row["collector"]
-                            "location" -> row["geo_coordinates"]
-                            "rep" -> row["rep"]
-                            "photo_uri" -> (row["photo_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
-                            "video_uri" -> (row["video_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
-                            "audio_uri" -> (row["audio_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+                            "timeTaken" -> row["obs:observation_time_stamp"]
+                            "person" -> row["obs:collector"]
+                            "location" -> row["obs:geo_coordinates"]
+                            "rep" -> row["obs:rep"]
+                            "photo_uri" -> (row["obs:photo_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+                            "video_uri" -> (row["obs:video_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
+                            "audio_uri" -> (row["obs:audio_uri"] as? String)?.takeIf { it.isNotEmpty() }?.let { attachedMediaUriPresenter.represent(context, it) } ?: ""
                             else -> String()
                         }
                     })
@@ -306,28 +309,13 @@ class ObservationUnitPropertyDao {
                 // Create and return a cursor that only includes the required columns
                 val matrixCursor = MatrixCursor(requiredColumns)
 
+                // chosen by position, since an attribute can have the same name as a trait field, e.g. rep
+                val positions = listOf(fieldList.indexOf(uniqueName)) +
+                        (fieldList.size until fullCursor.columnCount)
+
                 while (fullCursor.moveToNext()) {
 
-                    val row = arrayListOf<String?>()
-
-                    fullCursor.columnNames.forEachIndexed { index, col ->
-
-                        try {
-
-                            if (col in requiredColumns) {
-
-                                row.add(fullCursor.getStringOrNull(index))
-
-                            }
-
-                        } catch (e: Exception) {
-
-                            e.printStackTrace()
-
-                        }
-                    }
-
-                    matrixCursor.addRow(row)
+                    matrixCursor.addRow(positions.map { fullCursor.getStringOrNull(it) })
 
                 }
 
@@ -653,11 +641,8 @@ class ObservationUnitPropertyDao {
         private fun selectAttributeColumns(attributes: List<String>) =
             attributes.joinToString(", ") { selectAttributeColumn(it) }
 
-        private fun selectAttributeColumn(name: String): String {
-            val literal = name.replace("'", "''")
-            val alias = name.replace("\"", "\"\"")
-            return "MAX(CASE WHEN attr.observation_unit_attribute_name = '$literal' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$alias\""
-        }
+        private fun selectAttributeColumn(name: String) =
+            "MAX(CASE WHEN attr.observation_unit_attribute_name = ${name.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${name.sqlIdentifier()}"
 
         /** Reorders [rows] by [sortSpec], reading each key from the column of the same name. Keys without a column are skipped. */
         private fun sortRows(rows: List<Array<String?>>, columns: Array<String>, sortSpec: FieldSortSpec): List<Array<String?>> {
