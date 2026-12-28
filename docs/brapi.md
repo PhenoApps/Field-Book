@@ -40,6 +40,7 @@ Each level shows its number of entries and associated traits.
 Press a level to select or unselect it.
 The `plot` level is selected by default, or the first level if the field has no plots.
 Each selected level is imported as its own field, so several levels of the same field can be imported at once.
+The level is added to the field name used for exported files and media folders, such as `MyField_plot`.
 If a field can't be imported, its card shows the reason, and the other fields can still be imported.
 
 Press the **Import** button at the bottom of the screen to import the selected levels into Field Book.

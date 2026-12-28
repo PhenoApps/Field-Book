@@ -410,10 +410,10 @@ public class DataHelper {
         return ObservationDao.Companion.getRep(studyId, plot, traitDbId) + 1;
     }
 
-    @NonNull
     /**
      * Highest rep of each unit and trait in the study, keyed by (observation unit id, trait id).
      */
+    @NonNull
     public Map<kotlin.Pair<String, String>, Integer> getMaxReps(String studyId) {
 
         open();
@@ -421,6 +421,7 @@ public class DataHelper {
         return ObservationDao.Companion.getMaxReps(studyId);
     }
 
+    @NonNull
     public String getNextRep(String studyId, String unit, String traitDbId) {
 
         open();
@@ -777,13 +778,6 @@ public class DataHelper {
         open();
 
         return StudyDao.Companion.getAllFieldObjects(sortOrder);
-    }
-
-    public int countFieldsNamed(String name, @Nullable String observationLevel) {
-
-        open();
-
-        return StudyDao.Companion.countFieldsNamed(name, observationLevel);
     }
 
     public FieldObject getFieldObject(Integer studyId) {

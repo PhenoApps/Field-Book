@@ -23,6 +23,7 @@ import com.fieldbook.tracker.database.toFirst
 import com.fieldbook.tracker.database.withDatabase
 import com.fieldbook.tracker.objects.FieldObject
 import com.fieldbook.tracker.objects.ImportFormat
+import com.fieldbook.tracker.utilities.FileUtil
 
 
 class StudyDao {
@@ -351,6 +352,24 @@ class StudyDao {
 
 
         /**
+         * The name a BrAPI field is saved with: the study's name and the observation level, a study has one field
+         * per level. Exports and media folders use the name, so it has to be different for every field.
+         * Different studies can share a name, the study id is added if one already has this name and level.
+         * The alias shown in the app stays the study's name.
+         */
+        private fun brapiFieldName(field: FieldObject): String {
+
+            val studyName: String = field.name ?: field.studyDbId.orEmpty()
+
+            val name = withNameSuffix(studyName, field.observationLevel)
+
+            return if (checkFieldName(name) == -1) name else withNameSuffix(name, field.studyDbId)
+        }
+
+        private fun withNameSuffix(name: String, suffix: String?) =
+            if (suffix.isNullOrBlank()) name else "${name}_${FileUtil.sanitizeFileName(suffix)}"
+
+        /**
          * This function uses a field object to create a exp/study row in the database.
          * Columns are new observation unit attribute names that are inserted as well.
          */
@@ -361,10 +380,12 @@ class StudyDao {
                 field.studyDbId
             ) else -1
 
-            //brapi studies may share a name, one field per observation level, uniqueness is checked above
+            //brapi fields are given their own name below, uniqueness is checked above
             val nameExists = !fromBrapi && getAllFieldObjects("study_name").any { it.name == field.name }
 
             if (sid == -1 && !nameExists) {
+
+                if (fromBrapi) field.name = brapiFieldName(field)
 
                 db.beginTransaction()
 
@@ -586,21 +607,6 @@ class StudyDao {
                     whereArgs = arrayOf(name)).toFirst()[Study.PK] as? Int ?: -1
 
         } ?: -1
-
-        /**
-         * Number of fields with the name, BrAPI fields can share one, see createField.
-         * @param observationLevel only counts fields at this level, or at any level if null
-         */
-        fun countFieldsNamed(name: String, observationLevel: String?): Int = withDatabase { db ->
-
-            val levelFilter = if (observationLevel == null) "" else " AND IFNULL(observation_levels, '') = ?"
-
-            db.rawQuery(
-                "SELECT COUNT(*) FROM ${Study.tableName} WHERE study_name = ?$levelFilter",
-                listOfNotNull(name, observationLevel).toTypedArray()
-            ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
-
-        } ?: 0
 
         /**
          * Search for the first studies row that matches the name and observationLevel parameter.
