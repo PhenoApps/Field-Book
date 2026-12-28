@@ -21,8 +21,10 @@ import com.fieldbook.tracker.objects.FieldFileObject
 import com.fieldbook.tracker.objects.TraitObject
 import com.fieldbook.tracker.traits.formats.Formats
 import com.fieldbook.tracker.devices.multispeq.MultispeqParameter
+import com.fieldbook.tracker.traits.formats.parameters.AutoAdvanceDigitsParameter
 import com.fieldbook.tracker.traits.formats.parameters.AutoSwitchPlotParameter
 import com.fieldbook.tracker.traits.formats.parameters.BaseFormatParameter
+import com.fieldbook.tracker.traits.formats.parameters.CaptureVideoParameter
 import com.fieldbook.tracker.traits.formats.parameters.CategoriesParameter
 import com.fieldbook.tracker.traits.formats.parameters.CloseKeyboardParameter
 import com.fieldbook.tracker.traits.formats.parameters.CropImageParameter
@@ -37,6 +39,7 @@ import com.fieldbook.tracker.traits.formats.parameters.AllowOtherParameter
 import com.fieldbook.tracker.traits.formats.parameters.CanopySensitivityParameter
 import com.fieldbook.tracker.traits.formats.parameters.MultipleCategoriesParameter
 import com.fieldbook.tracker.traits.formats.parameters.MultispeqParametersParameter
+import com.fieldbook.tracker.traits.formats.parameters.OutlierDetectionParameter
 import com.fieldbook.tracker.traits.formats.parameters.Parameters
 import com.fieldbook.tracker.traits.formats.parameters.RepeatedMeasureParameter
 import com.fieldbook.tracker.traits.formats.parameters.ResourceFileParameter
@@ -46,6 +49,8 @@ import com.fieldbook.tracker.traits.formats.parameters.UnitParameter
 import com.fieldbook.tracker.ui.components.widgets.Chip
 import com.fieldbook.tracker.ui.screens.traits.dialogs.BrapiLabelValueDialog
 import com.fieldbook.tracker.ui.screens.traits.dialogs.CanopySensitivityLockedDialog
+import com.fieldbook.tracker.ui.screens.traits.dialogs.CaptureModeLockedDialog
+import com.fieldbook.tracker.ui.screens.traits.dialogs.CaptureVideoNoticeDialog
 import com.fieldbook.tracker.ui.screens.traits.dialogs.DateFormatDialog
 import com.fieldbook.tracker.ui.theme.AppTheme
 import com.fieldbook.tracker.utilities.StringUtil.capitalizeFirstLetter
@@ -82,6 +87,8 @@ fun TraitOptionsSection(
     var showDateFormatDialog by remember { mutableStateOf(false) }
     var showBrapiLabelValueDialog by remember { mutableStateOf(false) }
     var showCanopySensitivityLockedDialog by remember { mutableStateOf(false) }
+    var showCaptureModeLockedDialog by remember { mutableStateOf(false) }
+    var captureVideoNotice by remember { mutableStateOf<CaptureVideoParameter?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(
@@ -125,10 +132,7 @@ fun TraitOptionsSection(
             }
 
             // display label/value for brapi categorical trait
-            val isBrapiTrait =
-                trait.externalDbId?.isNotEmpty() == true ||
-                        trait.traitDataSource.contains("brapi", ignoreCase = true)
-
+            val isBrapiTrait = trait.isBrapiTrait()
 
             val traitHasBrapiCategories =
                 isBrapiTrait && trait.format == "categorical" &&
@@ -176,10 +180,19 @@ fun TraitOptionsSection(
 
             formatDefinition?.let { definition ->
 
+                // the format decides which of its options stop applying once it records video
+                val hiddenInVideo = definition.parameters
+                    .filterIsInstance<CaptureVideoParameter>()
+                    .firstOrNull()
+                    ?.takeIf { it.getToggleValue(trait) }
+                    ?.hiddenInVideo
+                    ?: emptySet()
+
                 val displayableParams =
                     definition.parameters.filter { param ->
                         param.parameter !in excludedParams &&
-                        !(param is AllowOtherParameter && isBrapiTrait)
+                        !(param is AllowOtherParameter && isBrapiTrait) &&
+                        param.parameter !in hiddenInVideo
                     }
 
                 displayableParams.forEach { param ->
@@ -191,6 +204,15 @@ fun TraitOptionsSection(
                             // it can't change once observations exist for this trait
                             if (param is CanopySensitivityParameter && hasObservations) {
                                 showCanopySensitivityLockedDialog = true
+                            } else if (param is CaptureVideoParameter && hasObservations) {
+                                // switching would mix photos and videos under one trait
+                                showCaptureModeLockedDialog = true
+                            } else if (param is CaptureVideoParameter) {
+                                val updatedTrait = trait.clone()
+                                if (param.toggleValue(updatedTrait)) {
+                                    captureVideoNotice = param
+                                }
+                                onUpdateTrait(updatedTrait)
                             } else if (param is DefaultToggleParameter) {
                                 val updatedTrait = trait.clone()
                                 param.toggleValue(updatedTrait)
@@ -226,6 +248,24 @@ fun TraitOptionsSection(
         )
     }
 
+    if (showCaptureModeLockedDialog) {
+        CaptureModeLockedDialog(
+            onDismiss = { showCaptureModeLockedDialog = false }
+        )
+    }
+
+    captureVideoNotice?.let { param ->
+        val title = param.noticeTitleRes
+        val message = param.noticeMessageRes
+        if (title != null && message != null) {
+            CaptureVideoNoticeDialog(
+                title = stringResource(title),
+                message = stringResource(message),
+                onDismiss = { captureVideoNotice = null }
+            )
+        }
+    }
+
     if (showBrapiLabelValueDialog) {
         BrapiLabelValueDialog(
             categories = trait.categories,
@@ -253,14 +293,17 @@ private fun getParamIcon(param: BaseFormatParameter, trait: TraitObject): Int {
                 is InvalidValueParameter -> if (isEnabled) R.drawable.ic_outlier else R.drawable.ic_outlier_off
                 is MathSymbolsParameter -> if (isEnabled) R.drawable.ic_symbol else R.drawable.ic_symbol_off
                 is MultipleCategoriesParameter -> if (isEnabled) R.drawable.ic_multicat else R.drawable.ic_single_cat
+                is OutlierDetectionParameter -> if (isEnabled) R.drawable.ic_outlier_detection else R.drawable.ic_outlier_detection_off
                 is AllowOtherParameter -> if (isEnabled) R.drawable.ic_categorical_other else R.drawable.ic_categorical_other_off
                 is RepeatedMeasureParameter -> if (isEnabled) R.drawable.ic_repeated_measures else R.drawable.ic_repeated_measures_off
                 is SaveImageParameter -> if (isEnabled) R.drawable.ic_transfer else R.drawable.ic_transfer_off
+                is CaptureVideoParameter -> if (isEnabled) R.drawable.video else R.drawable.ic_trait_camera
                 else -> R.drawable.ic_tag_edit
             }
         }
 
         is CategoriesParameter -> R.drawable.ic_trait_categorical
+        is AutoAdvanceDigitsParameter -> if (trait.autoAdvanceDigitCount != null) R.drawable.ic_auto_switch else R.drawable.ic_auto_switch_off
         is DurationParameter -> R.drawable.timer
         is SeveritiesParameter -> R.drawable.ic_order_numeric_ascending
         is DecimalPlacesParameter -> R.drawable.ic_decimal
@@ -275,7 +318,11 @@ private fun getParamIcon(param: BaseFormatParameter, trait: TraitObject): Int {
 private fun getParamText(context: Context, param: BaseFormatParameter, trait: TraitObject): String {
     return when (param) {
         is AutoSwitchPlotParameter -> context.getString(R.string.trait_detail_chip_automatic_switch)
+        is AutoAdvanceDigitsParameter -> trait.autoAdvanceDigitCount?.let {
+            context.resources.getQuantityString(R.plurals.trait_detail_chip_auto_advance_digits, it, it)
+        } ?: context.getString(R.string.trait_detail_chip_auto_advance_digits_off)
         is InvalidValueParameter -> context.getString(R.string.trait_detail_chip_invalid_value)
+        is OutlierDetectionParameter -> context.getString(R.string.trait_detail_chip_outlier_detection)
         is MathSymbolsParameter -> context.getString(R.string.trait_detail_chip_math_symbols)
         is MultipleCategoriesParameter -> {
             val isEnabled = param.getToggleValue(trait)
@@ -284,6 +331,10 @@ private fun getParamText(context: Context, param: BaseFormatParameter, trait: Tr
         }
 
         is SaveImageParameter -> context.getString(R.string.trait_detail_chip_transfer_images)
+        is CaptureVideoParameter -> {
+            if (param.getToggleValue(trait)) context.getString(R.string.trait_detail_chip_capture_video)
+            else context.getString(R.string.trait_detail_chip_capture_photo)
+        }
         is SeveritiesParameter -> context.getString(R.string.trait_detail_chip_severities)
         is DurationParameter -> {
             val seconds = trait.duration.toIntOrNull() ?: DEFAULT_DURATION_SECONDS

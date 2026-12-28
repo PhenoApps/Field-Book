@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Menu
 import android.view.MenuItem
@@ -27,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -90,6 +92,13 @@ class DataGridActivity : ThemedActivity() {
     companion object {
         private const val TAG = "DataGridActivity"
         private const val ROW_HEADER_DELIMITER = " "
+
+        /**
+         * Largest map grid (rows x columns) that will be allocated, about 20MB of cell references.
+         * The grid is sized by the largest row/column value, so an attribute with very large numbers
+         * (an id, for example) or many distinct GPS coordinates would otherwise exhaust the heap.
+         */
+        private const val MAX_MAP_CELLS = 5_000_000L
 
         /** Splits an attribute name into alphabetic tokens on any run of non-letter characters. */
         private val ATTR_TOKEN_DELIMITER_REGEX = Regex("[^A-Za-z]+")
@@ -500,13 +509,14 @@ class DataGridActivity : ThemedActivity() {
                     val propColumns = database.getAllObservationUnitAttributeNames(studyId).toList()
                     val coreColumns = database.existingObservationUnitCoreColumns
                     units.count { !it.geo_coordinates.isNullOrBlank() } to
-                        (propColumns + coreColumns.filter { it !in propColumns }).toTypedArray()
+                            (propColumns + coreColumns.filter { it !in propColumns }).toTypedArray()
                 }
 
                 if (allColumns.isEmpty()) return@launch
 
                 buildMapLayoutPickerDialog(geoCount, allColumns)
-            } catch (_: CancellationException) {}
+            } catch (_: CancellationException) {
+            }
         }
     }
 
@@ -659,7 +669,8 @@ class DataGridActivity : ThemedActivity() {
 
             val unitAttributeNames = database.getAllObservationUnitAttributeNames(studyId).toList()
             val coreFieldNames = database.existingObservationUnitCoreColumns
-            val allValidNames = unitAttributeNames + coreFieldNames.filter { it !in unitAttributeNames }
+            val allValidNames =
+                unitAttributeNames + coreFieldNames.filter { it !in unitAttributeNames }
 
             val defaultRowAttr = guessRowAttr(allValidNames) ?: "position_coordinate_y"
 
@@ -668,7 +679,8 @@ class DataGridActivity : ThemedActivity() {
             val rowAttrName = savedRowAttr.ifBlank { defaultRowAttr }
             val colAttrName = savedColAttr.ifBlank { defaultColAttr }
 
-            val isSpatialMode = (rowAttrName == "geo_coordinates" && colAttrName == "geo_coordinates")
+            val isSpatialMode =
+                (rowAttrName == "geo_coordinates" && colAttrName == "geo_coordinates")
 
             val invertRow = preferences.getBoolean(GeneralKeys.MAP_INVERT_ROW, false)
             val invertCol = preferences.getBoolean(GeneralKeys.MAP_INVERT_COL, false)
@@ -833,6 +845,20 @@ class DataGridActivity : ThemedActivity() {
                         )
                     )
                 }
+            }
+
+            if (maxRow.toLong() * maxCol > MAX_MAP_CELLS) {
+                Log.w(TAG, "Map grid of $maxRow x $maxCol exceeds $MAX_MAP_CELLS cells, not drawing map.")
+                withContext(Dispatchers.Main) {
+                    Utils.makeToast(applicationContext, getString(R.string.map_view_layout_too_large))
+                    // an empty grid shows the missing layout message and opens the layout picker
+                    mapPlotDataList = emptyList()
+                    mapGridRows = 0
+                    mapGridCols = 0
+                    mapGrid = emptyArray()
+                    isLoading = false
+                }
+                return@launch
             }
 
             // Inverting an axis flips which corner holds cell 1,1 by mirroring the grid placement.
