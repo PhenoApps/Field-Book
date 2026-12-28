@@ -19,6 +19,7 @@
       * [GNSS](traits/trait-gnss.md)
       * [Greenseeker](traits/trait-greenseeker.md)
       * [Location](traits/trait-location.md)
+      * [MultispeQ](traits/trait-multispeq.md)
       * [Numeric](traits/trait-numeric.md)
       * [Percent](traits/trait-percent.md)
       * [Photo](traits/trait-photo.md)

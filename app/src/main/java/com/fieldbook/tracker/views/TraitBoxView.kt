@@ -288,7 +288,7 @@ class TraitBoxView : ConstraintLayout {
 
     }
 
-    private fun updateTraitsStatusBar() {
+    fun updateTraitsStatusBar() {
 
         if (!controller.getPreferences().getBoolean(PreferenceKeys.TRAITS_PROGRESS_BAR, true)) {
             traitsStatusBarRv?.visibility = GONE
