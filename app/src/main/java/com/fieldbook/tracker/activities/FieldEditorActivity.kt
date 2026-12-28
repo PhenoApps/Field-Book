@@ -610,7 +610,7 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
                     // observation study ids are strings, the unit model expects an int
                     val studyId = it.study_id.toIntOrNull() ?: return@mapNotNull null
                     val active = activeStudies.getOrPut(studyId) {
-                        db.getFieldObject(studyId, false)?.archived == false
+                        db.getFieldObject(studyId)?.archived == false
                     }
                     if (!active) return@mapNotNull null
 

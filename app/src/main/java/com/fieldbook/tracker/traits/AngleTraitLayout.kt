@@ -10,6 +10,7 @@ import com.fieldbook.tracker.activities.CollectActivity
 import com.fieldbook.tracker.utilities.GeodeticUtils.Companion.lowPassFilter
 import com.fieldbook.tracker.views.CompassView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import java.util.Locale
 
 /**
  * A trait for measuring the tilt angle using device orientation.
@@ -54,7 +55,8 @@ class AngleTraitLayout : BaseTraitLayout {
         captureButton = act.findViewById(R.id.captureButton)
 
         captureButton.setOnClickListener {
-            val angleValue = "%.1f".format(currentAngle)
+            // saved and exported as data, so always a decimal point whatever the device language
+            val angleValue = "%.1f".format(Locale.US, currentAngle)
             updateObservation(currentTrait, angleValue)
             collectInputView.text = angleValue
         }

@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.threeten.bp.OffsetDateTime
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ExecutorService
 import kotlin.math.max
 import kotlin.math.min
@@ -309,7 +310,7 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
                         val rep = if (capture.appendRep) repForNewCapture(capture) else capture.rep
                         saveObservation(
                             act, capture.studyId, capture.obsUnit, traitId, rep,
-                            "%.1f".format(analysis.fgcc), uri, capture.location
+                            "%.1f".format(Locale.US, analysis.fgcc), uri, capture.location
                         )
 
                         analysis.overlay
