@@ -6,12 +6,19 @@ import com.fieldbook.tracker.objects.FieldImportError.MissingUniqueIds
 import com.fieldbook.tracker.objects.FieldImportError.NoData
 import com.fieldbook.tracker.objects.FieldImportError.ProtectedColumnName
 import com.fieldbook.tracker.objects.FieldImportError.UniqueColumnNotFound
+import jxl.Workbook
+import jxl.write.Label
+import jxl.write.Number
+import jxl.write.NumberFormat
+import jxl.write.WritableCellFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.Locale
 
 /**
  * Runs the example field files in src/test/resources/field_import through the same readers and validator the field import uses.
@@ -155,6 +162,35 @@ class FieldImportValidatorTest {
         assertEquals(NO_ERRORS, result.errors)
         assertEquals(50, result.rows.size)
         assertRow(result, 20, "25TEST010_0402", "", "2")
+    }
+
+    /** The device's language decides the decimal separator jxl uses, and it rounds unformatted numbers to three decimals. */
+    @Test
+    fun xlsNumbersKeepTheirDecimalsAndUseAPoint() {
+        val bytes = ByteArrayOutputStream().also { out ->
+            val workbook = Workbook.createWorkbook(out)
+            workbook.createSheet("field", 0).apply {
+                listOf("plot_id", "latitude", "yield").forEachIndexed { i, name -> addCell(Label(i, 0, name)) }
+                addCell(Number(0, 1, 101.0))
+                addCell(Number(1, 1, 40.123456))
+                addCell(Number(2, 1, 2.5, WritableCellFormat(NumberFormat("0.00"))))
+            }
+            workbook.write()
+            workbook.close()
+        }.toByteArray()
+
+        val defaultLocale = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            val file = object : FieldFileObject.FieldFileExcel(null, null) {
+                override fun getInputStream(): InputStream = ByteArrayInputStream(bytes)
+            }
+            assertEquals(listOf("plot_id", "latitude", "yield"), file.columns.toList())
+
+            assertRow(FieldImportValidator.read(file, "plot_id"), 2, "101", "40.123456", "2.50")
+        } finally {
+            Locale.setDefault(defaultLocale)
+        }
     }
 
     @Test

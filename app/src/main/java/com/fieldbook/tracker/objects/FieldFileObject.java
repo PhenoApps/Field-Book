@@ -21,9 +21,13 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.UUID;
 
+import jxl.NumberCell;
 import jxl.Workbook;
 import jxl.WorkbookSettings;
 
@@ -267,6 +271,10 @@ public class FieldFileObject {
     }
 
     public static class FieldFileExcel extends FieldFileBase {
+        // a fixed locale so decimals are always written with a point, whatever the device's language
+        private final DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.US);
+        // for numbers without a format of their own, with as many decimals as xlsx files get
+        private final DecimalFormat generalFormat = new DecimalFormat("0.##########", symbols);
         private Workbook wb;
         private int current_row;
 
@@ -294,12 +302,7 @@ public class FieldFileObject {
             try (InputStream is = getInputStream()) {
                 if (is != null) {
                     wb = Workbook.getWorkbook(is, wbSettings);
-                    String[] importColumns = new String[wb.getSheet(0).getColumns()];
-
-                    for (int s = 0; s < wb.getSheet(0).getColumns(); s++) {
-                        importColumns[s] = wb.getSheet(0).getCell(s, 0).getContents();
-                    }
-                    return importColumns;
+                    return readRow(0);
                 }
             } catch (Exception ignore) {
                 openFail = true;
@@ -317,12 +320,46 @@ public class FieldFileObject {
                 return null;
             }
 
-            String[] data = new String[wb.getSheet(0).getColumns()];
-            for (int s = 0; s < wb.getSheet(0).getColumns(); s++) {
-                data[s] = wb.getSheet(0).getCell(s, current_row).getContents();
-            }
+            String[] data = readRow(current_row);
             current_row += 1;
             return data;
+        }
+
+        private String[] readRow(int row) {
+            String[] data = new String[wb.getSheet(0).getColumns()];
+            for (int s = 0; s < data.length; s++) {
+                data[s] = formatCell(wb.getSheet(0).getCell(s, row));
+            }
+            return data;
+        }
+
+        /**
+         * Formats a number as it is displayed in a spreadsheet.
+         * jxl writes numbers in the device's locale, and rounds those without a format to three decimals.
+         */
+        private String formatCell(jxl.Cell cell) {
+            if (!(cell instanceof NumberCell)) return cell.getContents();
+
+            NumberCell number = (NumberCell) cell;
+            NumberFormat format = number.getNumberFormat();
+            if (!hasNumberFormat(cell) || !(format instanceof DecimalFormat)) {
+                return generalFormat.format(number.getValue());
+            }
+
+            // jxl shares the format between cells
+            DecimalFormat decimalFormat = (DecimalFormat) format.clone();
+            decimalFormat.setDecimalFormatSymbols(symbols);
+            return decimalFormat.format(number.getValue());
+        }
+
+        /**
+         * General and text formats have no digit placeholders.
+         */
+        private boolean hasNumberFormat(jxl.Cell cell) {
+            if (cell.getCellFormat() == null || cell.getCellFormat().getFormat() == null) return false;
+
+            String pattern = cell.getCellFormat().getFormat().getFormatString();
+            return pattern != null && (pattern.contains("0") || pattern.contains("#"));
         }
 
         public void close() {
