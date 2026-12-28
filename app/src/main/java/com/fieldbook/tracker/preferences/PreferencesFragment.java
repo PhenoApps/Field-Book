@@ -122,7 +122,9 @@ public class PreferencesFragment extends BasePreferenceFragment implements Nearb
     @Override
     public void onResume() {
         super.onResume();
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.settings_advanced));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.settings_advanced));
+        }
 
         if (systemMenu != null) {
             systemMenu.clear();
