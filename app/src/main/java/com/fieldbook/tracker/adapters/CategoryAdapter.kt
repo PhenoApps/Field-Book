@@ -16,8 +16,7 @@ import org.brapi.v2.model.pheno.BrAPIScaleValidValuesCategories
 /**
  * Reference:
  * https://developer.android.com/guide/topics/ui/layout/recyclerview
- */
-/**
+ *
  * @param isSortable shows a drag handle on each item that calls onCategoryDrag when touched
  */
 class CategoryAdapter(private val context: CategoryListItemOnClick, private val isSortable: Boolean = false):

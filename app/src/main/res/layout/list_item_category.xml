@@ -9,6 +9,7 @@
         android:id="@+id/list_item_category_drag_iv"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:padding="8dp"
         android:src="@drawable/ic_drag_handle"
         android:visibility="gone"
         tools:visibility="visible"
