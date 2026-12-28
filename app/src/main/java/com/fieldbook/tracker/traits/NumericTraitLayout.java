@@ -273,14 +273,9 @@ public class NumericTraitLayout extends BaseTraitLayout {
     private void handleAutoAdvanceDigits(String key, String value) {
         if (key.length() != 1 || !Character.isDigit(key.charAt(0))) return;
 
-        int requiredDigits;
-        try {
-            requiredDigits = Integer.parseInt(getCurrentTrait().getAutoAdvanceDigits().trim());
-        } catch (NumberFormatException e) {
-            return;
-        }
+        final Integer requiredDigits = getCurrentTrait().getAutoAdvanceDigitCount();
 
-        if (requiredDigits < 1) return;
+        if (requiredDigits == null) return;
 
         int digitCount = 0;
         for (int i = 0; i < value.length(); i++) {

@@ -766,6 +766,9 @@ public class CollectActivity extends ThemedActivity
 
         if (navigationPromptShowing) return;
 
+        //retrying a failed save writes to the entry on screen, so stay on it until that is settled
+        if (saveFailedDialog != null && saveFailedDialog.isShowing()) return;
+
         if (validateData(data)) {
 
             Long outlierId = getOutlierObservationId(data);

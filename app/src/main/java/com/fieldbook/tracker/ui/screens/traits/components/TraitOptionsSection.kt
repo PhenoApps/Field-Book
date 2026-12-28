@@ -280,7 +280,7 @@ private fun getParamIcon(param: BaseFormatParameter, trait: TraitObject): Int {
         }
 
         is CategoriesParameter -> R.drawable.ic_trait_categorical
-        is AutoAdvanceDigitsParameter -> if (trait.autoAdvanceDigits.isNotBlank()) R.drawable.ic_auto_switch else R.drawable.ic_auto_switch_off
+        is AutoAdvanceDigitsParameter -> if (trait.autoAdvanceDigitCount != null) R.drawable.ic_auto_switch else R.drawable.ic_auto_switch_off
         is DurationParameter -> R.drawable.timer
         is SeveritiesParameter -> R.drawable.ic_order_numeric_ascending
         is DecimalPlacesParameter -> R.drawable.ic_decimal
@@ -295,7 +295,7 @@ private fun getParamIcon(param: BaseFormatParameter, trait: TraitObject): Int {
 private fun getParamText(context: Context, param: BaseFormatParameter, trait: TraitObject): String {
     return when (param) {
         is AutoSwitchPlotParameter -> context.getString(R.string.trait_detail_chip_automatic_switch)
-        is AutoAdvanceDigitsParameter -> trait.autoAdvanceDigits.toIntOrNull()?.let {
+        is AutoAdvanceDigitsParameter -> trait.autoAdvanceDigitCount?.let {
             context.resources.getQuantityString(R.plurals.trait_detail_chip_auto_advance_digits, it, it)
         } ?: context.getString(R.string.trait_detail_chip_auto_advance_digits_off)
         is InvalidValueParameter -> context.getString(R.string.trait_detail_chip_invalid_value)

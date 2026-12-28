@@ -130,6 +130,13 @@ class TraitObject {
         get() = attributeValues.getString(TraitAttributes.AUTO_ADVANCE_DIGITS)
         set(value) = attributeValues.setValue(TraitAttributes.AUTO_ADVANCE_DIGITS, value)
 
+    /**
+     * [autoAdvanceDigits] as a number, or null when auto advance is off. Imported trait files can
+     * hold any text, so anything that isn't a whole number of at least 1 counts as off.
+     */
+    val autoAdvanceDigitCount: Int?
+        get() = autoAdvanceDigits.trim().toIntOrNull()?.takeIf { it >= 1 }
+
     companion object {
 
         fun fromJson(json: TraitJson, maxPosition: Int, originalFileName: String) = TraitObject().apply {
