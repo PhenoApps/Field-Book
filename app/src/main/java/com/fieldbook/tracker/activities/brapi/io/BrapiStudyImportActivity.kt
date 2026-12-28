@@ -259,7 +259,9 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         setupImportButton(studyDbIds)
     }
 
-    private fun BrAPIObservationUnit.levelName(): String? = observationUnitPosition?.observationLevel?.levelName
+    //null for a blank name too, a level needs a name to be chosen
+    private fun BrAPIObservationUnit.levelName(): String? =
+        observationUnitPosition?.observationLevel?.levelName?.takeIf { it.isNotBlank() }
 
     /**
      * Levels used by the study's units that haven't been imported yet,
@@ -1206,6 +1208,8 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
             studies.none { it.studyDbId == studyDbId } -> getString(R.string.act_brapi_study_import_error_study)
             units == null -> getString(R.string.failed_to_fetch_observation_units)
             units.isEmpty() -> getString(R.string.act_brapi_study_import_error_no_units)
+            //fields are imported by level, so there would be nothing to choose on the card
+            units.all { it.levelName() == null } -> getString(R.string.act_brapi_study_import_error_no_levels)
             else -> null
         }
     }
