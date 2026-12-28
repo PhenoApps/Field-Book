@@ -26,3 +26,8 @@ Replace old BrAPI field and trait import UIs with new streamlined version that i
 #### <img class="icon" src="_static/icons/settings/experimental/gamepad.png"> Enable Media Commands
 
 Allows media remotes to control app through media commands.
+
+#### <img class="icon" src="_static/icons/settings/experimental/flask-outline.png"> Experimental Traits
+
+Adds an experimental category to the format list when creating a trait.
+The category includes trait formats that are still being tested, such as [MultispeQ](traits/trait-multispeq.md).
