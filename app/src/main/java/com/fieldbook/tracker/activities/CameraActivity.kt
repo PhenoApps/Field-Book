@@ -611,21 +611,34 @@ class CameraActivity : ThemedActivity() {
 
     private fun capturePhotoAndReturn() {
         val capture = imageCapture ?: return
-        val tmp = File(cacheDir, AbstractCameraTrait.TEMPORARY_IMAGE_NAME)
+
+        // one photo at a time: another press would delete the file this one is waiting for
+        captureButton.isEnabled = false
+
+        // remove the previous photo, so it can't be returned again if this capture fails
+        val tmp = File(cacheDir, AbstractCameraTrait.TEMPORARY_IMAGE_NAME).apply { delete() }
         val outputFileOptions = ImageCapture.OutputFileOptions.Builder(tmp).build()
 
         // the RAW file (if any) is picked up by PhotoTraitLayout.makeImage alongside the JPEG
         val rawFile = File(cacheDir, AbstractCameraTrait.TEMPORARY_RAW_NAME).apply { delete() }
 
-        val onSaved = {
+        // runs after failed captures as well, so check that a photo was actually written
+        val onCaptureFinished = {
             runOnUiThread {
-                val destPath = saveFileToFieldStorage(tmp, traitName ?: "unknown")
-                val intent = Intent()
-                intent.putExtra("media_type", "photo")
-                intent.putExtra("media_path", destPath)
-                intent.putExtra(EXTRA_SKIP_SAVE, skipSaveFlag)
-                setResult(RESULT_OK, intent)
-                finish()
+                if (tmp.length() > 0L) {
+                    val destPath = saveFileToFieldStorage(tmp, traitName ?: "unknown")
+                    val intent = Intent()
+                    intent.putExtra("media_type", "photo")
+                    intent.putExtra("media_path", destPath)
+                    intent.putExtra(EXTRA_SKIP_SAVE, skipSaveFlag)
+                    setResult(RESULT_OK, intent)
+                    finish()
+                } else if (!isFinishing && !isDestroyed) {
+                    // stay open so the photo can be taken again
+                    rawFile.delete()
+                    captureButton.isEnabled = true
+                    Utils.makeToast(this, getString(R.string.camera_photo_failed))
+                }
             }
         }
 
@@ -634,7 +647,7 @@ class CameraActivity : ThemedActivity() {
             val rawOutputFileOptions = ImageCapture.OutputFileOptions.Builder(rawFile).build()
 
             capture.takePicture(rawOutputFileOptions, outputFileOptions, cameraExecutor,
-                DualCaptureCallback { onSaved() })
+                DualCaptureCallback { onCaptureFinished() })
 
         } else {
 
@@ -642,9 +655,10 @@ class CameraActivity : ThemedActivity() {
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onError(exception: ImageCaptureException) {
                         exception.printStackTrace()
+                        onCaptureFinished()
                     }
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        onSaved()
+                        onCaptureFinished()
                     }
                 })
         }

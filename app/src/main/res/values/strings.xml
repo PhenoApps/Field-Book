@@ -1842,6 +1842,8 @@
     <string name="camera_exposure_relocked">Exposure and white balance re-metered</string>
     <string name="camera_controls_locked">Camera settings locked</string>
     <string name="camera_raw_unavailable">RAW capture is not available with the current camera configuration</string>
+    <string name="camera_photo_failed">The photo could not be saved. Please try again.</string>
+    <string name="camera_photo_failed_for_entry">The photo for entry %1$s could not be saved. Please take it again.</string>
     <string name="camera_zoom_content_description">Zoom %1$s, tap to change</string>
     <string name="camera_zoom_option_content_description">Zoom %1$s</string>
 

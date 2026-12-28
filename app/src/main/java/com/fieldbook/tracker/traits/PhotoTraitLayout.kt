@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -34,6 +35,7 @@ import com.fieldbook.tracker.utilities.camera.ZoomChip
 import com.fieldbook.tracker.utilities.camera.ZoomSelector
 import com.fieldbook.tracker.ui.camera.showCameraSettingsDialog
 import com.fieldbook.tracker.utilities.camera.CameraSettingsState
+import kotlinx.coroutines.launch
 import org.threeten.bp.OffsetDateTime
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -247,7 +249,9 @@ open class PhotoTraitLayout : CameraTrait {
                     capture.takePicture(outputFileOptions, executorService,
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onError(error: ImageCaptureException) {
+                                Log.e(TAG, "Photo capture failed", error)
                                 file.delete()
+                                notifyPhotoFailed(target)
                             }
                             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                 savePhoto(target, file, null)
@@ -546,6 +550,7 @@ open class PhotoTraitLayout : CameraTrait {
         if (!file.exists() || file.length() == 0L) {
             Log.e(TAG, "savePhoto: image file is missing or empty — camera may not have written to the output URI")
             rawFile?.delete()
+            notifyPhotoFailed(target)
             return false
         }
 
@@ -566,7 +571,26 @@ open class PhotoTraitLayout : CameraTrait {
 
         rawFile?.takeIf { it.exists() && it.length() > 0L }?.let { saveCompanionRaw(uri, target.trait, it) }
 
+        if (uri == Uri.EMPTY) {
+            Log.e(TAG, "savePhoto: unable to create a file for the photo")
+            notifyPhotoFailed(target)
+            return false
+        }
+
         return true
+    }
+
+    /**
+     * Names the entry, since the user may already have moved on from it. Safe to call on any thread.
+     */
+    private fun notifyPhotoFailed(target: PhotoTarget) {
+
+        ui.launch {
+            Utils.makeToast(
+                context,
+                context.getString(R.string.camera_photo_failed_for_entry, target.obsUnit.uniqueId)
+            )
+        }
     }
 
     /**
