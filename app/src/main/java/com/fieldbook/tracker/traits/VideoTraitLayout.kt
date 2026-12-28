@@ -31,6 +31,8 @@ import com.fieldbook.tracker.preferences.GeneralKeys
 import com.fieldbook.tracker.provider.GenericFileProvider
 import com.fieldbook.tracker.utilities.FileUtil
 import com.fieldbook.tracker.views.CropImageView
+import com.fieldbook.tracker.utilities.camera.CameraControlSettings
+import com.fieldbook.tracker.utilities.camera.ZoomChip
 import com.fieldbook.tracker.views.VideoCameraSettingsView
 import org.threeten.bp.OffsetDateTime
 import java.io.File
@@ -76,6 +78,12 @@ class VideoTraitLayout : PhotoTraitLayout {
     )
 
     override fun type() = type
+
+    // advanced still-camera controls (exposure, white balance, RAW) don't apply to video
+    override fun controlSettings() = CameraControlSettings.DEFAULT
+
+    // restarting the camera would cut the recording short
+    override fun isCameraBusy() = videoRecording || super.isCameraBusy()
 
     override fun init(act: android.app.Activity) {
         super.init(act)
@@ -536,8 +544,10 @@ class VideoTraitLayout : PhotoTraitLayout {
             currentTrait.id,
             analysis = null,
             showCropRegion = isCropOverlayEnabled()
-        ) { _, _, videoCapture ->
+        ) { camera, _, videoCapture ->
             videoCaptureInstance = videoCapture
+            setupCaptureButton { capture() }
+            bindZoom(camera, previewHolder?.zoomChip?.let(::ZoomChip))
         }
     }
 

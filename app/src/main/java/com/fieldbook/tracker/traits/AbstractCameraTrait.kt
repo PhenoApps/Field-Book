@@ -68,6 +68,7 @@ abstract class AbstractCameraTrait :
     companion object {
         const val TAG = "Camera"
         const val TEMPORARY_IMAGE_NAME = "temp.jpg"
+        const val TEMPORARY_RAW_NAME = "temp.dng"
     }
 
     enum class SaveState {
@@ -191,9 +192,9 @@ abstract class AbstractCameraTrait :
         }
     }
 
-    protected fun isCropRequired() = (currentTrait?.saveImage ?: true) && (currentTrait?.cropImage ?: false)
+    protected fun isCropRequired(trait: TraitObject? = currentTrait) = (trait?.saveImage ?: true) && (trait?.cropImage ?: false)
 
-    protected fun isCropExist() = (preferences.getString(GeneralKeys.getCropCoordinatesKey(currentTrait?.id?.toInt() ?: -1), "") ?: "").isNotEmpty()
+    protected fun isCropExist(trait: TraitObject? = currentTrait) = (preferences.getString(GeneralKeys.getCropCoordinatesKey(trait?.id?.toInt() ?: -1), "") ?: "").isNotEmpty()
 
     protected fun requestCropDefinition(traitId: String, imageUri: Uri) {
 
@@ -201,6 +202,10 @@ abstract class AbstractCameraTrait :
 
     }
 
+    /**
+     * [studyId] and [location] default to what is on screen; pass the values from when the shutter
+     * was pressed if the user could have moved on since.
+     */
     protected fun saveJpegToStorage(
         data: ByteArray,
         obsUnit: RangeObject,
@@ -208,10 +213,12 @@ abstract class AbstractCameraTrait :
         saveTime: String,
         saveState: SaveState,
         offset: Int? = null,
-    ) {
+        studyId: String = collectActivity.studyId,
+        location: String? = collectActivity.locationByPreferences,
+    ): Uri {
 
         // Resolve/create destination Uri synchronously so chunked writes can start immediately.
-        val uri = resolveOrCreateFileUri(obsUnit, saveTime, saveState)
+        val uri = resolveOrCreateFileUri(studyId, obsUnit, traitObj, saveTime, saveState, location)
 
         if (saveState != SaveState.SINGLE_SHOT) {
 
@@ -237,6 +244,69 @@ abstract class AbstractCameraTrait :
         } else {
 
             saveSingleShot(uri, data)
+        }
+
+        return uri
+    }
+
+    /**
+     * Copies a RAW (DNG) capture next to the JPEG at [jpegUri], using the same base file name.
+     * The DNG is a companion file only; the JPEG remains the observation value.
+     * The temporary [rawFile] is deleted once the copy finishes.
+     */
+    protected fun saveCompanionRaw(jpegUri: Uri, traitObj: TraitObject, rawFile: File) {
+
+        if (jpegUri == Uri.EMPTY) {
+            rawFile.delete()
+            return
+        }
+
+        background.launch {
+
+            try {
+
+                //use the actual JPEG name in case the provider renamed it on a collision
+                val jpegName = DocumentFile.fromSingleUri(context, jpegUri)?.name ?: return@launch
+
+                val dngName = jpegName.substringBeforeLast('.') + ".dng"
+
+                DocumentTreeUtil.getFieldMediaDirectory(context, FileUtil.sanitizeFileName(traitObj.name))
+                    ?.createFile("*/*", dngName)?.let { dest ->
+
+                        openOutputStreamSafely(dest.uri)?.use { output ->
+
+                            rawFile.inputStream().use { input -> input.copyTo(output) }
+
+                        } ?: Log.e(TAG, "saveCompanionRaw: unable to open output for ${dest.uri}")
+                    }
+
+            } catch (e: Exception) {
+
+                Log.e(TAG, "Failed to save companion DNG", e)
+
+            } finally {
+
+                rawFile.delete()
+            }
+        }
+    }
+
+    /**
+     * Deletes the companion DNG (if any) that shares a base name with [image].
+     * Must be called before [image] itself is deleted, while its name can still be resolved.
+     */
+    private fun deleteCompanionRaw(image: DocumentFile) {
+
+        try {
+
+            val base = image.name?.substringBeforeLast('.') ?: return
+
+            DocumentTreeUtil.getFieldMediaDirectory(context, FileUtil.sanitizeFileName(currentTrait.name))
+                ?.findFile("$base.dng")?.delete()
+
+        } catch (e: Exception) {
+
+            Log.w(TAG, "Failed to delete companion DNG", e)
         }
     }
 
@@ -418,14 +488,19 @@ abstract class AbstractCameraTrait :
     }
 
     // Lightweight synchronous resolver/creator for the destination file Uri.
-    private fun resolveOrCreateFileUri(obsUnit: RangeObject, saveTime: String, saveState: SaveState): Uri {
+    private fun resolveOrCreateFileUri(
+        studyId: String,
+        obsUnit: RangeObject,
+        traitObj: TraitObject,
+        saveTime: String,
+        saveState: SaveState,
+        location: String?
+    ): Uri {
         val plot = obsUnit.uniqueId
-        val studyId = collectActivity.studyId
         val person = (activity as? CollectActivity)?.person
-        val location = (activity as? CollectActivity)?.locationByPreferences
-        val rep = database.getNextRep(studyId, plot, currentTrait.id)
+        val rep = database.getNextRep(studyId, plot, traitObj.id)
 
-        val sanitizedTraitName = FileUtil.sanitizeFileName(currentTrait.name)
+        val sanitizedTraitName = FileUtil.sanitizeFileName(traitObj.name)
         val name = "${plot}_${sanitizedTraitName}_$saveTime.jpg"
 
         try {
@@ -434,14 +509,16 @@ abstract class AbstractCameraTrait :
                     dir.createFile("*/*", name)?.let { created ->
                         background.launch {
                             database.insertObservation(
-                                plot, currentTrait.id, created.uri.toString(),
+                                plot, traitObj.id, created.uri.toString(),
                                 person, location, "", studyId,
                                 null, null, null, rep
                             )
 
                             if (saveState == SaveState.SINGLE_SHOT) {
-                                writeExif(created, studyId, plot, currentTrait.id, saveTime)
-                                ui.launch { notifyItemInserted(created.uri) }
+                                writeExif(created, studyId, plot, traitObj.id, saveTime)
+                                ui.launch {
+                                    notifyItemInserted(created.uri, isOnScreen(studyId, obsUnit, traitObj), traitObj)
+                                }
                             }
 
                             ui.launch { (context as CollectActivity).refreshRepeatedValuesToolbarIndicator() }
@@ -454,8 +531,10 @@ abstract class AbstractCameraTrait :
                     if (found != null) {
                         if (saveState == SaveState.COMPLETE) {
                             background.launch {
-                                writeExif(found, studyId, plot, currentTrait.id, saveTime)
-                                ui.launch { notifyItemInserted(found.uri) }
+                                writeExif(found, studyId, plot, traitObj.id, saveTime)
+                                ui.launch {
+                                    notifyItemInserted(found.uri, isOnScreen(studyId, obsUnit, traitObj), traitObj)
+                                }
                             }
                         }
 
@@ -870,19 +949,20 @@ abstract class AbstractCameraTrait :
     /**
      * @param markStatus false when the item belongs to a plot no longer on screen, whose status the
      * trait bar is not showing
+     * @param trait the trait the item was saved for, whose crop settings apply to it
      */
-    private fun notifyItemInserted(uri: Uri, markStatus: Boolean = true) {
+    private fun notifyItemInserted(uri: Uri, markStatus: Boolean = true, trait: TraitObject = currentTrait) {
 
         ui.launch {
 
             val isPhoto = uri.toString().lowercase().endsWith(".jpg")
 
-            if (isCropRequired() && isPhoto) {
+            if (isCropRequired(trait) && isPhoto) {
 
-                if (isCropExist()) {
+                if (isCropExist(trait)) {
 
                     //get bitmap from uri, create new bitmap from preference roi and update uri to database
-                    val cropRect = preferences.getString(GeneralKeys.getCropCoordinatesKey(currentTrait.id.toInt()), "") ?: ""
+                    val cropRect = preferences.getString(GeneralKeys.getCropCoordinatesKey(trait.id.toInt()), "") ?: ""
 
                     withContext(Dispatchers.IO) {
 
@@ -895,25 +975,28 @@ abstract class AbstractCameraTrait :
                         } ?: Log.e(TAG, "Failed to open output stream for cropping uri: $uri")
 
                         withContext(Dispatchers.Main) {
-                            loadItems(markStatus)
+                            loadItems(trait, markStatus)
                         }
                     }
 
                 } else {
 
-                    requestCropDefinition(currentTrait.id, uri)
+                    requestCropDefinition(trait.id, uri)
 
-                    loadItems(markStatus)
+                    loadItems(trait, markStatus)
                 }
 
             } else {
 
-                loadItems(markStatus)
+                loadItems(trait, markStatus)
             }
         }
     }
 
-    private fun loadItems(markStatus: Boolean = true) {
+    private fun loadItems(trait: TraitObject, markStatus: Boolean) {
+
+        // the user may have moved to another trait, which has its own items and status
+        if (currentTrait?.id != trait.id) return
 
         loadAdapterItems()
 
@@ -1260,6 +1343,8 @@ abstract class AbstractCameraTrait :
 
         val traitDbId = currentTrait.id
 
+        deleteCompanionRaw(image)
+
         try {
             image.delete()
         } catch (e: Exception) {
@@ -1290,6 +1375,8 @@ abstract class AbstractCameraTrait :
                         ?.let { image ->
 
                             if (model.brapiSynced == true || setNa) {
+
+                                deleteCompanionRaw(image)
 
                                 image.delete()
 

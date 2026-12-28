@@ -87,4 +87,10 @@ object ObservationVariableAttributeDetailsView {
     const val CAPTURE_VIDEO = "captureVideo"
     const val OUTLIER_DETECTION = "outlierDetection"
     const val AUTO_ADVANCE_DIGITS = "autoAdvanceDigits"
+    const val CAMERA_EXPOSURE_MODE = "cameraExposureMode"
+    const val CAMERA_ISO = "cameraIso"
+    const val CAMERA_EXPOSURE_TIME = "cameraExposureTimeNs"
+    const val CAMERA_AWB_LOCK = "cameraAwbLock"
+    const val CAMERA_SAVE_RAW = "cameraSaveRaw"
+    const val CAMERA_ZOOM_RATIO = "cameraZoomRatio"
 }

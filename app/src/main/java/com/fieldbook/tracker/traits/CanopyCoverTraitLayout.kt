@@ -151,6 +151,9 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
     override fun type() = type
     override fun layoutId() = R.layout.trait_canopy_cover
 
+    // canopy cover analyses the JPEG only, so RAW files would just take up space
+    override fun supportsRawCapture() = false
+
     override fun init(act: Activity) {
         super.init(act)
         capturedImageView = act.findViewById(R.id.canopy_captured_iv)
@@ -195,8 +198,11 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
             resolution,
             currentTrait?.id,
             null,
-            showCropRegion = false
-        ) { _, executor, capture ->
+            showCropRegion = false,
+            controls = controlSettings()
+        ) { camera, executor, capture ->
+            boundCamera = camera
+            setupRemeterGesture(canopyPreviewView)
             setupCaptureUi(executor, capture)
         }
     }
@@ -210,6 +216,8 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         shutterButton?.setOnClickListener {
             if (!isLocked) {
                 captureWithOverwriteWarning {
+                    // the camera is about to restart for this trait, see onCaptureFinished
+                    if (!isCameraForCurrentTrait()) return@captureWithOverwriteWarning
                     val captureContext = currentCaptureContext()
                         ?: return@captureWithOverwriteWarning
                     controller.getSoundHelper().playShutter()
@@ -218,12 +226,15 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
                     val file = File(context.cacheDir, "canopy_${System.nanoTime()}.jpg")
                     val opts = ImageCapture.OutputFileOptions.Builder(file).build()
                     executorService?.let {
+                        onCaptureStarted()
                         capture.takePicture(opts, it, object : ImageCapture.OnImageSavedCallback {
                             override fun onError(e: ImageCaptureException) {
                                 Log.e(TAG, "Canopy capture failed", e)
+                                onCaptureFinished()
                                 file.delete()
                             }
                             override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                                onCaptureFinished()
                                 processCapture(captureContext, file, deleteSourceWhenDone = true)
                             }
                         })
