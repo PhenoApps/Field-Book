@@ -68,6 +68,9 @@ Only `.csv`, `.xls`, or `.xlsx` files will appear in the import dialog.
 
 !> Filenames and column headers must exclude the following special characters: `/ ? < > * | "`
 
+A column cannot be named `id` (in upper or lower case), because Field Book uses that name internally.
+Column names that differ only by case, such as `Plot` and `plot`, are treated as duplicates, and only the first one is imported.
+
 Once a file has been selected, the dropdown menu is used to select which column from the file should be used as the `unique_identifier`.
 
 Pressing **Import** will complete the import process.
