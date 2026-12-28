@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- New optional distribution outlier detection for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1563)
+- New optional outlier detection for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1563)
 - New optional fuzzy search to help identify entries from malformed barcodes (https://github.com/PhenoApps/Field-Book/pull/1550)
 - New setting to capture device logs for debugging (https://github.com/PhenoApps/Field-Book/pull/1546)
 - Categories in categorical traits can now be reordered (https://github.com/PhenoApps/Field-Book/pull/1567)
