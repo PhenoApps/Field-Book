@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Available window height >= 1000dp: tablets in portrait. There is room for more info bars before
+    they scroll. Everything else comes from values-h480dp.
+-->
+<resources>
+
+    <dimen name="fb_collect_infobar_max_height">400dp</dimen>
+
+</resources>

@@ -14,18 +14,20 @@
     <dimen name="camera_preview_portrait_height">160dp</dimen>
 
     <!--
-        Upper bounds for the crop surface, a bit larger than the preview. The surface is sized as
-        a percentage of the window at 3:4 and clamped to these, so a phone reproduces the
-        previous fixed 340x480dp while a short window shrinks instead.
+        Upper bounds for the crop surface, a bit larger than the preview. The surface fills the
+        space above the controls up to these, so a short window shrinks it. They are swapped for
+        landscape images.
     -->
     <dimen name="crop_image_max_width">340dp</dimen>
     <dimen name="crop_image_max_height">480dp</dimen>
+    <dimen name="crop_controls_height">200dp</dimen>
 
     <!--
         Height-bucketed sizing. -hNdp means "available height >= N dp" and there is no maximum
         height qualifier, so the buckets run SMALLEST FIRST: this file holds the compact values
         (windows shorter than 400dp) and values-h400dp then values-h480dp grow them. Inverting
-        this gives tall windows the cramped sizes.
+        this gives tall windows the cramped sizes. values-h800dp and values-h1000dp only raise
+        the info bar cap.
 
         Height rather than smallest-width qualified because the constraint is vertical room,
         which a -sw qualifier cannot see: an unfolded foldable in landscape is sw600dp AND short.

@@ -66,10 +66,13 @@
         android:elevation="1dp"/>
 
     <!--
-        Sized as a percentage of the window at 3:4 and clamped to the old fixed 340x480dp, so a
-        phone is unchanged while a short window shrinks the surface instead of pushing the save
-        controls off-screen. Handle positions are stored normalised against the measured size,
-        so a smaller surface still yields identical coordinates.
+        The largest surface with the image's shape that fits between the window edges and the
+        controls, up to the maximum size. A phone gets the full size while a short window shrinks
+        the surface instead of pushing the save controls off-screen. The ratio must not name a
+        side: with "H," or "W," that side is ignored as a limit.
+        CropImageView.matchImageShape sets the shape and swaps the maximums for landscape images.
+        Handle positions are stored normalised against the measured size, so a smaller surface
+        still yields identical coordinates.
     -->
     <com.fieldbook.tracker.views.OverlayImageView
         android:layout_width="0dp"
@@ -82,13 +85,21 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintVertical_bias="0.33"
-        app:layout_constraintWidth_percent="0.9"
-        app:layout_constraintHeight_percent="0.55"
+        app:layout_constraintBottom_toTopOf="@id/crop_controls_guideline"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="24dp"
         app:layout_constraintWidth_max="@dimen/crop_image_max_width"
         app:layout_constraintHeight_max="@dimen/crop_image_max_height"
-        app:layout_constraintDimensionRatio="H,3:4"/>
+        app:layout_constraintDimensionRatio="3:4"/>
+
+    <!-- keeps room for the coordinates, the buttons beside them and the save button -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/crop_controls_guideline"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_end="@dimen/crop_controls_height"/>
 
     <RelativeLayout
         android:id="@+id/crop_image_rl"

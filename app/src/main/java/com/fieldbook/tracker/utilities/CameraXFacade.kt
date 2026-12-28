@@ -46,6 +46,7 @@ import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.fieldbook.tracker.R
 import com.fieldbook.tracker.activities.ThemedActivity
@@ -134,6 +135,12 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
      */
     private var displayListener: DisplayManager.DisplayListener? = null
 
+    // the system holds the listener, and through it the activity, and closing the activity
+    // doesn't call unbind
+    private val displayListenerCleanup = object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) = unregisterDisplayListener()
+    }
+
     private fun registerDisplayListener() {
 
         if (displayListener != null) return
@@ -157,6 +164,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         try {
             displayManager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
             displayListener = listener
+            (context as? LifecycleOwner)?.lifecycle?.addObserver(displayListenerCleanup)
         } catch (e: Exception) {
             Log.w(TAG, "Could not register display listener", e)
         }
@@ -203,6 +211,14 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         boundPreview?.targetRotation = rotation
         boundAnalysis?.targetRotation = rotation
         boundVideoCapture?.targetRotation = rotation
+        cropDrawableHost?.invalidate()
+    }
+
+    /** Size of the frames the preview shows, as displayed, or null while nothing is bound. */
+    private fun previewFrameSize(): Size? {
+        val info = boundPreview?.resolutionInfo ?: return null
+        val size = info.resolution
+        return if (info.rotationDegrees % 180 == 0) size else Size(size.height, size.width)
     }
 
     // tracks AE/AWB convergence for the currently bound session
@@ -629,7 +645,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             )
             val color = typedValue.data
 
-            val drawable = CropOverlayDrawable(previewView, rect, color)
+            val drawable = CropOverlayDrawable(previewView, rect, color, ::previewFrameSize)
             cropDrawable = drawable
 
             // swap old and new drawables in the same frame so the overlay never disappears
@@ -724,6 +740,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                 boundPreview = p
                 boundAnalysis = analysis
                 registerDisplayListener()
+                cropDrawableHost?.invalidate()
 
                 camera to imageCapture
             }
@@ -807,6 +824,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             boundAnalysis = analysis
             boundVideoCapture = videoCapture
             registerDisplayListener()
+            cropDrawableHost?.invalidate()
 
             Log.d(TAG, "Camera lifecycle bound for video: ${camera.cameraInfo}")
 
@@ -822,11 +840,13 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         }
     }
 
-    // Drawable that dims the area outside of a normalized crop rect (values 0..1)
+    // Drawable that dims the area outside of a normalized crop rect (values 0..1).
+    // The rect is relative to the camera frame, which the preview view scales and centers.
     private class CropOverlayDrawable(
         private val previewView: PreviewView,
         private val normalizedRect: RectF,
-        private val dimColor: Int
+        private val dimColor: Int,
+        private val frameSize: () -> Size?
     ) : Drawable() {
 
         private val paint = Paint().apply {
@@ -842,18 +862,35 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 if (w <= 0f || h <= 0f) return
 
+                // the frame's size in the view, it has bars around it when fit and is cut off when filling
+                val frame = frameSize()?.takeIf { it.width > 0 && it.height > 0 }
+                val scale = frame?.let {
+                    val scaleX = w / it.width
+                    val scaleY = h / it.height
+                    when (previewView.scaleType) {
+                        PreviewView.ScaleType.FIT_START,
+                        PreviewView.ScaleType.FIT_CENTER,
+                        PreviewView.ScaleType.FIT_END -> minOf(scaleX, scaleY)
+                        else -> maxOf(scaleX, scaleY)
+                    }
+                }
+                val frameWidth = if (frame != null && scale != null) frame.width * scale else w
+                val frameHeight = if (frame != null && scale != null) frame.height * scale else h
+                val frameLeft = (w - frameWidth) / 2
+                val frameTop = (h - frameHeight) / 2
+
                 // compute crop rect in view coordinates
-                val left = normalizedRect.left * w
-                val top = normalizedRect.top * h
-                val right = normalizedRect.right * w
-                val bottom = normalizedRect.bottom * h
+                val left = frameLeft + normalizedRect.left * frameWidth
+                val top = frameTop + normalizedRect.top * frameHeight
+                val right = frameLeft + normalizedRect.right * frameWidth
+                val bottom = frameTop + normalizedRect.bottom * frameHeight
 
                 // add a small padding to the crop rect visually
                 val pad = 8f
-                val topAdj = (top - pad).coerceAtLeast(0f)
-                val bottomAdj = (bottom + pad).coerceAtMost(h)
-                val leftAdj = (left - pad).coerceAtLeast(0f)
-                val rightAdj = (right + pad).coerceAtMost(w)
+                val topAdj = (top - pad).coerceIn(0f, h)
+                val bottomAdj = (bottom + pad).coerceIn(0f, h)
+                val leftAdj = (left - pad).coerceIn(0f, w)
+                val rightAdj = (right + pad).coerceIn(0f, w)
 
                 // draw four rectangles around the crop area (top, left, right, bottom)
                 paint.color = dimColor

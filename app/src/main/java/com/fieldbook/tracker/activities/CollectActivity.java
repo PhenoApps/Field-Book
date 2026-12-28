@@ -326,12 +326,6 @@ public class CollectActivity extends ThemedActivity
 
     UVCCameraTextureView uvcView;
 
-    // Previous resource-qualifier inputs, compared in onConfigurationChanged to detect when
-    // the window has crossed a bucket boundary.
-    private int lastSmallestWidthDp = Configuration.SMALLEST_SCREEN_WIDTH_DP_UNDEFINED;
-    private int lastScreenHeightDp = Configuration.SCREEN_HEIGHT_DP_UNDEFINED;
-    private int lastNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED;
-
     // Runtime anchors that map to the Compose toolbar buttons (created in initToolbars)
     private View composeMediaAnchor = null;
     private View composeMissingAnchor = null;
@@ -425,11 +419,6 @@ public class CollectActivity extends ThemedActivity
         sensorHelper.register();
 
         loadScreen();
-
-        Configuration config = getResources().getConfiguration();
-        lastSmallestWidthDp = config.smallestScreenWidthDp;
-        lastScreenHeightDp = config.screenHeightDp;
-        lastNightMode = config.uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
         verifyPersonHelper.checkLastOpened();
 
@@ -2070,16 +2059,6 @@ public class CollectActivity extends ThemedActivity
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
-        int nightMode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-
-        boolean bucketChanged = newConfig.smallestScreenWidthDp != lastSmallestWidthDp
-                || newConfig.screenHeightDp != lastScreenHeightDp
-                || nightMode != lastNightMode;
-
-        lastSmallestWidthDp = newConfig.smallestScreenWidthDp;
-        lastScreenHeightDp = newConfig.screenHeightDp;
-        lastNightMode = nightMode;
-
         // cutout and system bar geometry change on rotate/fold, and the inset helper reads
         // Configuration.uiMode to pick the bar tint
         setupCollectInsets();
@@ -2096,11 +2075,6 @@ public class CollectActivity extends ThemedActivity
             cameraXFacade.updateTargetRotation();
         } catch (Exception e) {
             Log.e(TAG, "Error updating camera target rotation on configuration change.", e);
-        }
-
-        if (bucketChanged) {
-            Log.d(TAG, "Window bucket changed (sw=" + newConfig.smallestScreenWidthDp
-                    + "dp, h=" + newConfig.screenHeightDp + "dp)");
         }
     }
 

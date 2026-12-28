@@ -385,8 +385,6 @@ class CameraActivity : ThemedActivity() {
         } catch (e: Exception) {
             Log.e(TAG, "Error updating camera target rotation on configuration change", e)
         }
-
-        setupCameraInsets()
     }
 
     private fun setupUiForMode() {

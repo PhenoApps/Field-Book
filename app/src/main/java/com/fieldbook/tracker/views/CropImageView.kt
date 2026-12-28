@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.util.AttributeSet
@@ -20,6 +20,7 @@ import androidx.core.view.marginBottom
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.fieldbook.tracker.R
+import com.fieldbook.tracker.utilities.BitmapLoader
 import com.fieldbook.tracker.utilities.VibrateUtil
 import com.google.android.material.button.MaterialButton
 import dagger.hilt.android.AndroidEntryPoint
@@ -125,6 +126,9 @@ class CropImageView : ConstraintLayout {
     private var bitmap: Bitmap? =
         null // = BitmapFactory.decodeStream(resources.openRawResource(R.raw.chip))
 
+    //bounds of the image view the handles were last placed against
+    private val imageBounds = Rect()
+
     init {
 
         //allows child views to run onDraw function on invalidation
@@ -154,23 +158,6 @@ class CropImageView : ConstraintLayout {
         //initialize image view
         imageView = view.findViewById(R.id.crop_image_iv)
 
-        // The crop surface is sized from the window, and handle positions are absolute pixels,
-        // so a resize would leave them at their old coordinates, clamped to the new bounds, and
-        // write back a different selection than the user made. Re-deriving them from the
-        // normalized coordinates keeps the selection intact.
-        imageView?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            val changed = (right - left) != (oldRight - oldLeft) ||
-                    (bottom - top) != (oldBottom - oldTop) ||
-                    left != oldLeft || top != oldTop
-            if (changed) {
-                // positions depend on the image view's resolved x/y, so wait for layout to settle
-                post {
-                    positionHandlesFromNormalized()
-                    invalidate()
-                }
-            }
-        }
-
         //initialize relative layout
         relativeLayout = view.findViewById(R.id.crop_image_rl)
 
@@ -189,6 +176,49 @@ class CropImageView : ConstraintLayout {
         attrs,
         defStyleAttr
     )
+
+    /**
+     * The crop surface is sized from the window, and handle positions are absolute pixels,
+     * so a resize would leave them at their old coordinates, clamped to the new bounds, and
+     * write back a different selection than the user made. Re-deriving them from the
+     * normalized coordinates keeps the selection intact.
+     * Done during layout because onDraw, which runs next, writes the handle positions back.
+     */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+
+        val iv = imageView ?: return
+
+        if (iv.left != imageBounds.left || iv.top != imageBounds.top ||
+            iv.right != imageBounds.right || iv.bottom != imageBounds.bottom) {
+
+            imageBounds.set(iv.left, iv.top, iv.right, iv.bottom)
+
+            positionHandlesFromNormalized()
+
+            invalidate()
+        }
+    }
+
+    /**
+     * Shapes the crop surface like the image, so normalized coordinates cover the whole image
+     * whichever way the device was held.
+     */
+    private fun matchImageShape(bmp: Bitmap) {
+
+        val iv = imageView ?: return
+        val params = iv.layoutParams as? ConstraintLayout.LayoutParams ?: return
+
+        val longSide = resources.getDimensionPixelSize(R.dimen.crop_image_max_height)
+        val shortSide = resources.getDimensionPixelSize(R.dimen.crop_image_max_width)
+        val landscape = bmp.width > bmp.height
+
+        params.dimensionRatio = "${bmp.width}:${bmp.height}"
+        params.matchConstraintMaxWidth = if (landscape) longSide else shortSide
+        params.matchConstraintMaxHeight = if (landscape) shortSide else longSide
+
+        iv.layoutParams = params
+    }
 
     private fun distance(x1: Float, y1: Float, x2: Float, y2: Float): Float {
         return sqrt((x2 - x1).toDouble() * (x2 - x1) + (y2 - y1).toDouble() * (y2 - y1)).toFloat()
@@ -210,26 +240,13 @@ class CropImageView : ConstraintLayout {
                 withContext(Dispatchers.IO) {
 
                     //set the image uri from the handler
-                    BitmapFactory.decodeStream(context.contentResolver.openInputStream(imageUri))?.let { bmp ->
-
-                        bitmap = bmp
-
-                        //rotate bitmap if portrait
-                        if (bmp.width > bmp.height) {
-                            val matrix = android.graphics.Matrix()
-                            matrix.postRotate(90f)
-                            bitmap = Bitmap.createBitmap(
-                                bmp,
-                                0,
-                                0,
-                                bmp.width,
-                                bmp.height,
-                                matrix,
-                                true
-                            )
-                        }
+                    BitmapLoader.loadUpright(context, imageUri)?.let { bmp ->
 
                         withContext(Dispatchers.Main) {
+
+                            bitmap = bmp
+
+                            matchImageShape(bmp)
 
                             invalidate()
 
