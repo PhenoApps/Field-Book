@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import org.threeten.bp.OffsetDateTime
 import java.io.File
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.atomic.AtomicInteger
 
 open class PhotoTraitLayout : CameraTrait {
 
@@ -64,6 +65,9 @@ open class PhotoTraitLayout : CameraTrait {
 
     // the trait the camera was last started for, its settings are only applied when the camera is bound
     private var cameraTraitId: String? = null
+
+    // photos the camera has not finished taking, releasing the camera would cancel them
+    private val capturesInProgress = AtomicInteger(0)
 
     constructor(context: Context?) : super(context)
     constructor(context: Context?, attrs: AttributeSet?) : super(context, attrs)
@@ -99,11 +103,14 @@ open class PhotoTraitLayout : CameraTrait {
         }
     }
 
-    private fun setupCaptureButton(takePictureCallback: () -> Unit) {
+    /**
+     * @param isReady presses are ignored while this is false
+     */
+    protected fun setupCaptureButton(isReady: () -> Boolean = { true }, takePictureCallback: () -> Unit) {
 
         shutterButton?.setOnClickListener {
 
-            if (!isLocked) {
+            if (!isLocked && isReady()) {
 
                 if (checkPictureLimit()) {
 
@@ -180,7 +187,11 @@ open class PhotoTraitLayout : CameraTrait {
 
             val resolution = getSupportedResolutionByPreferences()
 
+            var isBound = false
+
             controller.getCameraXFacade().bindFrontCapture(resolution, controlSettings()) { camera, executor, capture ->
+
+                isBound = true
 
                 boundCamera = camera
 
@@ -191,10 +202,49 @@ open class PhotoTraitLayout : CameraTrait {
                 setupCaptureUi(executor, capture)
             }
 
+            if (!isBound) setupFallbackCapture()
+
         } catch (e: IllegalArgumentException) {
 
             e.printStackTrace()
 
+            setupFallbackCapture()
+        }
+    }
+
+    /**
+     * Keeps the shutter usable when the camera can't be started here, by opening a camera app.
+     */
+    private fun setupFallbackCapture() {
+
+        setupCaptureButton { capture() }
+    }
+
+    /**
+     * Whether the running camera was started for the current trait. False for a moment after moving
+     * to another trait while a photo is still being taken.
+     */
+    protected fun isCameraForCurrentTrait() = cameraTraitId == currentTrait?.id
+
+    protected fun onCaptureStarted() {
+
+        capturesInProgress.incrementAndGet()
+    }
+
+    /**
+     * Must be called once for every [onCaptureStarted], whether or not the photo succeeded. Does the
+     * restart that was held back if the user moved to another trait meanwhile. Safe to call on any thread.
+     */
+    protected fun onCaptureFinished() {
+
+        capturesInProgress.decrementAndGet()
+
+        ui.launch {
+
+            val isShown = currentTrait?.format == type()
+                    && !collectActivity.isFinishing && !collectActivity.isDestroyed
+
+            if (isShown && !isCameraForCurrentTrait()) startOrRefreshCamera()
         }
     }
 
@@ -219,7 +269,7 @@ open class PhotoTraitLayout : CameraTrait {
     // Overridable hook: wires the shutter once CameraX is bound, with or without a live preview.
     protected open fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
 
-        setupCaptureButton {
+        setupCaptureButton(isReady = ::isCameraForCurrentTrait) {
 
             val target = photoTarget(currentTrait)
 
@@ -232,6 +282,8 @@ open class PhotoTraitLayout : CameraTrait {
 
             executorService?.let {
 
+                onCaptureStarted()
+
                 if (controller.getCameraXFacade().isRawCaptureActive) {
 
                     val rawFile = File(context.cacheDir, "$captureName.dng")
@@ -240,6 +292,7 @@ open class PhotoTraitLayout : CameraTrait {
 
                     capture.takePicture(rawOutputFileOptions, outputFileOptions, executorService,
                         DualCaptureCallback {
+                            onCaptureFinished()
                             savePhoto(target, file, rawFile)
                             file.delete()
                         })
@@ -250,10 +303,12 @@ open class PhotoTraitLayout : CameraTrait {
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onError(error: ImageCaptureException) {
                                 Log.e(TAG, "Photo capture failed", error)
+                                onCaptureFinished()
                                 file.delete()
                                 notifyPhotoFailed(target)
                             }
                             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                                onCaptureFinished()
                                 savePhoto(target, file, null)
                                 file.delete()
                             }
@@ -335,6 +390,8 @@ open class PhotoTraitLayout : CameraTrait {
         } catch (e: IllegalArgumentException) {
 
             e.printStackTrace()
+
+            setupFallbackCapture()
         }
     }
 
@@ -410,9 +467,9 @@ open class PhotoTraitLayout : CameraTrait {
     }
 
     /**
-     * Whether the camera is busy and must not be restarted, e.g. while recording a video.
+     * Whether the camera is taking a photo or recording a video, and must not be restarted.
      */
-    protected open fun isCameraBusy() = false
+    protected open fun isCameraBusy() = capturesInProgress.get() > 0
 
     /**
      * Starts the camera if needed. The layout is reused between entries and between traits of the
@@ -465,6 +522,9 @@ open class PhotoTraitLayout : CameraTrait {
         } else {
 
             controller.getCameraXFacade().unbind()
+
+            // nothing to capture with until the camera is bound again, which sets the shutter up
+            shutterButton?.setOnClickListener(null)
 
             previewHolder = null
 

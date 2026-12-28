@@ -83,7 +83,7 @@ class VideoTraitLayout : PhotoTraitLayout {
     override fun controlSettings() = CameraControlSettings.DEFAULT
 
     // restarting the camera would cut the recording short
-    override fun isCameraBusy() = videoRecording
+    override fun isCameraBusy() = videoRecording || super.isCameraBusy()
 
     override fun init(act: android.app.Activity) {
         super.init(act)
@@ -546,6 +546,7 @@ class VideoTraitLayout : PhotoTraitLayout {
             showCropRegion = isCropOverlayEnabled()
         ) { camera, _, videoCapture ->
             videoCaptureInstance = videoCapture
+            setupCaptureButton { capture() }
             bindZoom(camera, previewHolder?.zoomChip?.let(::ZoomChip))
         }
     }

@@ -216,6 +216,8 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         shutterButton?.setOnClickListener {
             if (!isLocked) {
                 captureWithOverwriteWarning {
+                    // the camera is about to restart for this trait, see onCaptureFinished
+                    if (!isCameraForCurrentTrait()) return@captureWithOverwriteWarning
                     val captureContext = currentCaptureContext()
                         ?: return@captureWithOverwriteWarning
                     controller.getSoundHelper().playShutter()
@@ -224,12 +226,15 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
                     val file = File(context.cacheDir, "canopy_${System.nanoTime()}.jpg")
                     val opts = ImageCapture.OutputFileOptions.Builder(file).build()
                     executorService?.let {
+                        onCaptureStarted()
                         capture.takePicture(opts, it, object : ImageCapture.OnImageSavedCallback {
                             override fun onError(e: ImageCaptureException) {
                                 Log.e(TAG, "Canopy capture failed", e)
+                                onCaptureFinished()
                                 file.delete()
                             }
                             override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                                onCaptureFinished()
                                 processCapture(captureContext, file, deleteSourceWhenDone = true)
                             }
                         })
