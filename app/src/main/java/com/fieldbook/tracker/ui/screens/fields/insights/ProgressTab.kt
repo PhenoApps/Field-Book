@@ -110,7 +110,7 @@ private fun ProgressCharts(stats: ProgressStats, trait: InsightTrait?) {
                             resources.getString(
                                 R.string.field_insights_progress_readout,
                                 InsightFormat.day(day.day),
-                                InsightFormat.percent(day.percent),
+                                InsightFormat.completeness(day.percent),
                                 InsightFormat.count(day.filled),
                                 InsightFormat.count(day.total)
                             )

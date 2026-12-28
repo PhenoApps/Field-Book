@@ -23,6 +23,7 @@ import org.threeten.bp.OffsetDateTime as ThreeTenOffsetDateTime
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 class FieldInsightsRepository @Inject constructor(
@@ -30,6 +31,11 @@ class FieldInsightsRepository @Inject constructor(
     private val prefs: SharedPreferences,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
+
+    private companion object {
+        /** Formats that collect numbers, though a stray value may not parse as one. */
+        val NUMERIC_FORMATS = setOf(Formats.NUMERIC, Formats.PERCENT, Formats.COUNTER, Formats.ANGLE)
+    }
 
     /** Loads the whole field. Returns null when the field no longer exists. */
     suspend fun load(studyId: Int): FieldInsightsData? = withContext(ioDispatcher) {
@@ -55,12 +61,14 @@ class FieldInsightsRepository @Inject constructor(
 
         val traits = traitObjects.map { trait ->
             val values = rowsByTrait[trait.id].orEmpty().map { it.value }
+            val kind = kindOf(trait, values)
             InsightTrait(
                 id = trait.id,
                 name = trait.alias.ifBlank { trait.name },
                 format = trait.format,
-                kind = kindOf(trait, values),
-                categoryOrder = categoryOrder(trait)
+                kind = kind,
+                categoryOrder = categoryOrder(trait),
+                dateOrigin = if (kind == InsightTraitKind.DATE) dateOrigin(values) else null
             )
         }
 
@@ -158,8 +166,35 @@ class FieldInsightsRepository @Inject constructor(
             format == Formats.DATE -> InsightTraitKind.DATE
             format == Formats.BOOLEAN -> InsightTraitKind.CATEGORICAL
             allNumeric -> InsightTraitKind.NUMERIC
+            // One math expression or accepted invalid value should not turn every number into a
+            // category. Values that don't parse are left out of the charts instead.
+            format in NUMERIC_FORMATS && values.any { finiteOrNull(it) != null } -> InsightTraitKind.NUMERIC
             else -> InsightTraitKind.CATEGORICAL
         }
+    }
+
+    /**
+     * Where a date trait's values are counted from when they cross New Year, null when they don't.
+     * Values recorded as a bare day of year have no year to place them by, so one of those keeps
+     * the whole trait on day of year.
+     */
+    private fun dateOrigin(values: List<String>): LocalDate? {
+
+        val dates = values
+            .filter { DateJsonUtil.extractDayOfYear(it) != null }
+            .map { DateJsonUtil.extractDate(it) ?: return null }
+
+        return InsightStats.newYearOrigin(dates)
+    }
+
+    /** The day of year, or past New Year the days since [origin], so January follows December. */
+    private fun dayNumber(value: String, origin: LocalDate?): Double? {
+
+        val dayOfYear = DateJsonUtil.extractDayOfYear(value) ?: return null
+        if (origin == null) return dayOfYear.toDouble()
+        val date = DateJsonUtil.extractDate(value) ?: return null
+
+        return ChronoUnit.DAYS.between(origin, date) + 1.0
     }
 
     private fun toObservation(
@@ -175,7 +210,7 @@ class FieldInsightsRepository @Inject constructor(
             traitId = row.traitId,
             numeric = when (trait.kind) {
                 InsightTraitKind.NUMERIC -> finiteOrNull(row.value)
-                InsightTraitKind.DATE -> DateJsonUtil.extractDayOfYear(row.value)?.toDouble()
+                InsightTraitKind.DATE -> dayNumber(row.value, trait.dateOrigin)
                 else -> null
             },
             categories = if (trait.kind == InsightTraitKind.CATEGORICAL) categoriesOf(row.value, traitObject) else emptyList(),

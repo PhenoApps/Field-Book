@@ -51,7 +51,7 @@ private val maxGutter = 140.dp
 private val labelGap = 4.dp
 
 /**
- * Correlations between numeric traits, plot by plot: a matrix of every pair, and below it the
+ * Correlations between numeric and date traits, plot by plot: a matrix of every pair, and below it the
  * point cloud of the pair picked in the matrix.
  */
 @Composable

@@ -299,7 +299,7 @@ The rows, columns, and coloring are chosen with the gear button on the map card.
 - **Variation** ranks every way of grouping the field, by its attributes such as rep or treatment and by collector and collection day, by how much of a trait's variation each one explains.
 The measure allows for the number of groups, so a grouping made of many small groups is not ranked highly by chance.
 Tapping a grouping shows its groups side by side.
-- **Correlations** shows the correlations between numeric traits as a matrix, with the traits numbered and named across the top and numbered down the side.
+- **Correlations** shows the correlations between numeric and date traits as a matrix, with the traits numbered and named across the top and numbered down the side.
 The upper half shows each pair's correlation, and the lower half its significance: * for p < 0.05, ** for p < 0.01, and *** for p < 0.001.
 Pairs sharing fewer than 10 entries are left blank, since a correlation from so few is mostly chance.
 Tapping a cell plots that pair of traits against each other below it, with the correlation's p-value.

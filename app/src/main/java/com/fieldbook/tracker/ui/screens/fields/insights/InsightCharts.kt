@@ -190,7 +190,7 @@ data class StatTile(val label: String, val value: String) {
     companion object {
         /** Completeness as a tile, rather than a pie by the card's title. */
         fun completeness(label: String, fraction: Float): StatTile =
-            StatTile(label, InsightFormat.percent(fraction.coerceIn(0f, 1f) * 100.0))
+            StatTile(label, InsightFormat.completeness(fraction.coerceIn(0f, 1f) * 100.0))
 
         /**
          * Observations with their NA count beside them, as "212 (12 NA)": the form every tab
@@ -267,7 +267,7 @@ fun CompletenessPie(fraction: Float, size: Dp, modifier: Modifier = Modifier) {
             drawArc(palette.pieFill, -90f, share * 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
         }
         Text(
-            text = InsightFormat.percent(share * 100.0),
+            text = InsightFormat.completeness(share * 100.0),
             style = axisTextStyle().copy(color = AppTheme.colors.text.primary)
         )
     }

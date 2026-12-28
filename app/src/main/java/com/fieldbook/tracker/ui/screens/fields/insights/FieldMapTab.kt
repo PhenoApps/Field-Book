@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -255,6 +256,15 @@ private fun FieldMapContent(
                     if (grid.unplaced > 0) {
                         InsightNote(
                             stringResource(R.string.field_insights_map_unplaced, InsightFormat.count(grid.unplaced))
+                        )
+                    }
+                    if (grid.hidden > 0) {
+                        InsightNote(
+                            pluralStringResource(
+                                R.plurals.field_insights_map_hidden,
+                                grid.hidden,
+                                InsightFormat.count(grid.hidden)
+                            )
                         )
                     }
                 }

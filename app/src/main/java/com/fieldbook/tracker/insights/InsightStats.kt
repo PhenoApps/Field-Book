@@ -1,6 +1,7 @@
 package com.fieldbook.tracker.insights
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.TreeMap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -82,7 +83,9 @@ data class FieldGrid(
     /** Row and column index per unit id. */
     val positions: Map<String, Pair<Int, Int>>,
     /** Units that had no row or column value and so are not on the grid. */
-    val unplaced: Int
+    val unplaced: Int,
+    /** Units that share a cell with another unit, which is the one shown there. */
+    val hidden: Int
 ) {
     val rows: Int get() = rowLabels.size
     val columns: Int get() = columnLabels.size
@@ -481,6 +484,21 @@ object InsightStats {
         return if (denominator <= 0.0) null else sqrt(phiSquare / denominator).coerceIn(0.0, 1.0)
     }
 
+    /**
+     * January 1 of the first year when [dates] cross New Year within one season, so days can be
+     * counted on from it and January follows December. Null when they stay in one year, or span a
+     * year or more: those are separate seasons, which compare better by day of year.
+     */
+    fun newYearOrigin(dates: List<LocalDate>): LocalDate? {
+
+        val first = dates.minOrNull() ?: return null
+        val last = dates.max()
+
+        return if (last.year > first.year && ChronoUnit.DAYS.between(first, last) < 365) {
+            LocalDate.of(first.year, 1, 1)
+        } else null
+    }
+
     fun compareCategoryGroups(values: List<Pair<String, String>>): List<GroupCategoryCounts> =
         values
             .groupBy({ it.first }, { it.second })
@@ -514,7 +532,14 @@ object InsightStats {
             positions[id] = r to c
         }
 
-        return FieldGrid(rowLabels, columnLabels, cells, positions, unitIds.size - placed.size)
+        return FieldGrid(
+            rowLabels = rowLabels,
+            columnLabels = columnLabels,
+            cells = cells,
+            positions = positions,
+            unplaced = unitIds.size - placed.size,
+            hidden = placed.size - cells.size
+        )
     }
 
     /** Summary of the values in each grid row (or column), in grid order. */

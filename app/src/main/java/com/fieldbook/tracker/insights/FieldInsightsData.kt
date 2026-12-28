@@ -10,7 +10,7 @@ enum class InsightTraitKind {
     /** Plain numbers: numeric, percent, counter, angle, and any other format whose values all parse. */
     NUMERIC,
 
-    /** Dates, plotted by day of year. */
+    /** Dates, plotted by day of year, or counted on past New Year when they cross it. */
     DATE,
 
     /** Values drawn from a set of labels: categorical, boolean, and non-numeric ratings. */
@@ -28,13 +28,21 @@ data class InsightTrait(
     val format: String,
     val kind: InsightTraitKind,
     /** The trait's defined categories in their configured order, for categorical traits. */
-    val categoryOrder: List<String> = emptyList()
+    val categoryOrder: List<String> = emptyList(),
+    /**
+     * For a date trait whose values cross New Year, January 1 of the year they start in, which is
+     * day 1. Null when the values are plain days of the year.
+     */
+    val dateOrigin: LocalDate? = null
 )
 
 data class InsightObservation(
     val unitId: String,
     val traitId: String,
-    /** The value as a number, or the day of year for date traits. Null when it does not parse. */
+    /**
+     * The value as a number, or for date traits the day of year, counted from
+     * [InsightTrait.dateOrigin] when the trait has one. Null when it does not parse.
+     */
     val numeric: Double?,
     /** Category labels for categorical traits; more than one when multicat is enabled. */
     val categories: List<String>,

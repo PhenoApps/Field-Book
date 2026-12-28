@@ -9,7 +9,7 @@ enum class MapColorMode {
     DEVIATION
 }
 
-/** The order of the groups on the Compare tab. */
+/** The order of the groups on the Variation tab. */
 enum class GroupSort {
     /** By the groups' values, largest first. */
     VALUE,

@@ -282,6 +282,37 @@ class InsightStatsTest {
         assertEquals("p3", grid.unitAt(1, 1))
         assertNull(grid.unitAt(0, 1))
         assertEquals(1, grid.unplaced)
+        assertEquals(0, grid.hidden)
+    }
+
+    @Test
+    fun buildGridCountsEntriesSharingACell() {
+        val units = listOf("a1", "a2", "b1", "b2", "c1")
+        val grid = InsightStats.buildGrid(
+            units,
+            rowOf = mapOf("a1" to "1", "a2" to "2", "b1" to "1", "b2" to "2", "c1" to "1"),
+            columnOf = units.associateWith { "1" }
+        )!!
+
+        // Three entries at row 1 and two at row 2, with one of each shown.
+        assertEquals(3, grid.hidden)
+        assertEquals(0, grid.unplaced)
+    }
+
+    @Test
+    fun newYearOriginOnlyForOneSeasonAcrossNewYear() {
+        val december = LocalDate.of(2025, 12, 20)
+        val january = LocalDate.of(2026, 1, 15)
+
+        assertEquals(LocalDate.of(2025, 1, 1), InsightStats.newYearOrigin(listOf(january, december)))
+
+        // Within one year
+        assertNull(InsightStats.newYearOrigin(listOf(january, LocalDate.of(2026, 12, 20))))
+
+        // Separate seasons
+        assertNull(InsightStats.newYearOrigin(listOf(LocalDate.of(2025, 6, 1), LocalDate.of(2026, 6, 1))))
+
+        assertNull(InsightStats.newYearOrigin(emptyList()))
     }
 
     @Test

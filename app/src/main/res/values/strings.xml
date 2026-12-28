@@ -366,13 +366,15 @@
     <string name="field_insights_mean">Mean</string>
     <string name="field_insights_median">Median</string>
     <string name="field_insights_sd">Std. deviation</string>
-    <string name="field_insights_sd_short">SD</string>
-    <string name="field_insights_n">n</string>
     <string name="field_insights_na">NA</string>
     <string name="field_insights_cv">CV</string>
     <string name="field_insights_range">Range</string>
     <string name="field_insights_earliest">Earliest</string>
     <string name="field_insights_latest">Latest</string>
+    <plurals name="field_insights_skipped_values">
+        <item quantity="one">%1$s observation could not be read as a number or date and is left out.</item>
+        <item quantity="other">%1$s observations could not be read as a number or date and are left out.</item>
+    </plurals>
     <string name="field_insights_distribution">Distribution</string>
     <string name="field_insights_value_readout">%1$s: %2$s observations (%3$s)</string>
     <string name="field_insights_bin_readout">%1$s to %2$s: %3$s observations (%4$s)</string>
@@ -390,6 +392,10 @@
     <string name="field_insights_map_choose_layout">Choose the row and column attributes that lay out the field.</string>
     <string name="field_insights_map_too_large">%1$d rows by %2$d columns is too large to map. Try other row and column attributes.</string>
     <string name="field_insights_map_unplaced">%1$s entries have no row or column value and are not shown.</string>
+    <plurals name="field_insights_map_hidden">
+        <item quantity="one">%1$s entry shares its row and column with another entry and is not shown.</item>
+        <item quantity="other">%1$s entries share their row and column with another entry and are not shown.</item>
+    </plurals>
     <string name="field_insights_cell_readout">Entry %1$s: %2$s (%3$s %4$s, %5$s %6$s)</string>
     <string name="field_insights_recorded">Recorded</string>
     <string name="field_insights_values_by">Values by %1$s</string>

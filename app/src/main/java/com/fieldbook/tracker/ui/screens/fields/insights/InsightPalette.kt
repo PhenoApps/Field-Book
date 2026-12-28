@@ -181,6 +181,12 @@ object InsightFormat {
 
     fun percent(value: Double): String = "${value.roundToInt()}%"
 
+    /**
+     * Completeness as a percentage, rounded down so that 100% only shows when nothing is missing.
+     * The small allowance keeps a fraction stored as a float, such as 0.57, from losing a point.
+     */
+    fun completeness(value: Double): String = "${floor(value + 1e-5).toInt()}%"
+
     fun correlation(r: Double): String = DecimalFormat("0.00").format(r)
 
     /**
@@ -217,8 +223,10 @@ object InsightFormat {
         return date.atStartOfDay().plusMinutes(minutes).format(timeFormatter)
     }
 
-    /** A trait value: dates come back from day of year, everything else is a plain number. */
+    /** A trait value: dates come back from their day number, everything else is a plain number. */
     fun traitValue(trait: InsightTrait, value: Double): String =
-        if (trait.kind == InsightTraitKind.DATE) DateJsonUtil.formatDayOfYear(value.roundToInt())
-        else number(value)
+        if (trait.kind == InsightTraitKind.DATE) {
+            trait.dateOrigin?.let { day(it.plusDays(value.roundToInt() - 1L)) }
+                ?: DateJsonUtil.formatDayOfYear(value.roundToInt())
+        } else number(value)
 }

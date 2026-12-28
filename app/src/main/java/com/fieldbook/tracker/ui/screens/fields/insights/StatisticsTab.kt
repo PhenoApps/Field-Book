@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fieldbook.tracker.R
@@ -121,6 +122,16 @@ private fun QuantitativeDistribution(
                         ),
                     )
                 )
+                val skipped = observations.size - values.size
+                if (skipped > 0) {
+                    InsightNote(
+                        pluralStringResource(
+                            R.plurals.field_insights_skipped_values,
+                            skipped,
+                            InsightFormat.count(skipped)
+                        )
+                    )
+                }
             }
         }
 
