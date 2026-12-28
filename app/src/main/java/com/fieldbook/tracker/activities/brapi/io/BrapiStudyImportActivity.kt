@@ -97,8 +97,18 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         private const val STEP_GERMPLASM = "germplasm"
         private const val STEP_COUNTS = "counts"
         private const val STEP_STUDY = "study"
+        private const val STEP_UNITS = "units"
 
-        private fun unitStep(levelName: String?) = "units:${levelName.orEmpty()}"
+        //each step's share of the card's progress, units are most of the download
+        private val STEP_WEIGHTS = mapOf(
+            STEP_UNITS to 70,
+            STEP_GERMPLASM to 15,
+            STEP_COUNTS to 10,
+            STEP_VARIABLES to 5,
+            STEP_STUDY to 5
+        )
+
+        private fun unitStep(levelName: String?) = "$STEP_UNITS:${levelName.orEmpty()}"
 
         fun getIntent(context: Context): Intent {
             return Intent(context, BrapiStudyImportActivity::class.java)
@@ -144,10 +154,13 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
     /**
      * Requests of each study's load, (finished, expected) per step: variables, germplasm,
      * units for each level fetched, and observation counts, see getLoadProgress.
-     * Every step expects one request when the load starts, so the card's progress is determinate
+     * Every step expects a request when the load starts, so the card's progress is determinate
      * from the start, and paged steps expect more once their first page shows how many pages there are.
      */
     private val loadSteps = hashMapOf<String, HashMap<String, Pair<Int, Int>>>()
+
+    //the furthest progress each study's card has shown, see getLoadProgress
+    private val shownProgress = hashMapOf<String, Int>()
 
     //checked level names per study
     private val selectedLevels = hashMapOf<String, MutableSet<String>>()
@@ -320,19 +333,32 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
     private fun hasSelectedLevels() = selectedLevels.values.any { it.isNotEmpty() }
 
     /**
-     * Requests finished out of requests expected across the study's load, see loadSteps,
-     * or null before the load has started. Each request counts the same however long it takes,
-     * and the expected total can grow as paged steps find more pages.
+     * Progress of the study's load out of StudyAdapter.PROGRESS_MAX, or null before the load has started.
+     * Each step fills its own share, see STEP_WEIGHTS, so finding more pages in one step
+     * doesn't shrink what the others have finished.
+     * Never less than the card has already shown, a step can still lose ground when it's retried
+     * or finds more requests to make.
      */
-    private fun getLoadProgress(studyDbId: String): Pair<Int, Int>? {
+    private fun getLoadProgress(studyDbId: String): Int? {
 
-        val steps = loadSteps[studyDbId]?.values ?: return null
+        val steps = loadSteps[studyDbId] ?: return null
 
-        val expected = steps.sumOf { it.second }
+        //units have a step for each level fetched, which split the units' share
+        val finishedParts = steps.entries.groupBy({ it.key.substringBefore(':') }) { (_, requests) ->
+            val (finished, expected) = requests
+            if (expected > 0) finished.coerceAtMost(expected) / expected.toDouble() else 0.0
+        }
 
-        if (expected <= 0) return null
+        //only studies missing from the cache fetch their details
+        val weights = STEP_WEIGHTS.filterKeys { it != STEP_STUDY || it in finishedParts }
 
-        return steps.sumOf { (finished, total) -> finished.coerceAtMost(total) } to expected
+        val finished = weights.entries.sumOf { (step, weight) ->
+            weight * (finishedParts[step]?.average() ?: 0.0)
+        } / weights.values.sum()
+
+        return (finished * StudyAdapter.PROGRESS_MAX).toInt()
+            .coerceAtLeast(shownProgress[studyDbId] ?: 0)
+            .also { shownProgress[studyDbId] = it }
     }
 
     /**
@@ -637,7 +663,8 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
                             //units expect theirs in fetchObservationUnits, which knows the levels to fetch
                             expectRequests(model.id, STEP_VARIABLES, 1)
                             expectRequests(model.id, STEP_GERMPLASM, 1)
-                            expectRequests(model.id, STEP_COUNTS, 1)
+                            //the study total, and at least one more if the levels need counting
+                            expectRequests(model.id, STEP_COUNTS, 2)
 
                             //the study total doesn't need the units, so it's counted while they download
                             val studyCount = async { countWithProgress(model.id, null) }
@@ -753,6 +780,7 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         germplasms.clear()
         loadedStudies.clear()
         loadSteps.clear()
+        shownProgress.clear()
         observationCounts.clear()
         studyErrors.clear()
         onLevelsChanged()

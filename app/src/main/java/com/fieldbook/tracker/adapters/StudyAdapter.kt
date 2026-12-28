@@ -29,9 +29,9 @@ class StudyAdapter(private val studyLoader: StudyLoader) :
         fun isLoading(id: String): Boolean
 
         /**
-         * Steps finished and steps expected while loading, or null before loading starts.
+         * Progress out of PROGRESS_MAX while loading, or null before loading starts.
          */
-        fun getProgress(id: String): Pair<Int, Int>?
+        fun getProgress(id: String): Int?
         fun getLevels(id: String): List<Level>
         fun onLevelChecked(id: String, levelName: String, checked: Boolean)
         fun getLocation(id: String): String
@@ -91,7 +91,8 @@ class StudyAdapter(private val studyLoader: StudyLoader) :
                 error != null -> View.INVISIBLE
                 else -> View.GONE
             }
-            if (loading) bindProgress(holder.progressBar, studyLoader.getProgress(id))
+            //the card may have shown another study, so its ring isn't animated from that study's progress
+            if (loading) bindProgress(holder.progressBar, studyLoader.getProgress(id), animated = false)
 
             holder.errorIcon.visibility = if (error != null) View.VISIBLE else View.GONE
             holder.errorTextView.visibility = if (error != null) View.VISIBLE else View.GONE
@@ -111,7 +112,7 @@ class StudyAdapter(private val studyLoader: StudyLoader) :
 
             val id = currentList[position].id
 
-            if (studyLoader.isLoading(id)) bindProgress(holder.progressBar, studyLoader.getProgress(id))
+            if (studyLoader.isLoading(id)) bindProgress(holder.progressBar, studyLoader.getProgress(id), animated = true)
 
             return
         }
@@ -122,18 +123,16 @@ class StudyAdapter(private val studyLoader: StudyLoader) :
     /**
      * Spins until loading starts, then fills as the steps of the load finish.
      */
-    private fun bindProgress(indicator: CircularProgressIndicator, progress: Pair<Int, Int>?) {
+    private fun bindProgress(indicator: CircularProgressIndicator, progress: Int?, animated: Boolean) {
 
         if (progress == null) {
             indicator.isIndeterminate = true
             return
         }
 
-        val (received, total) = progress
-
         indicator.isIndeterminate = false
-        indicator.max = total
-        indicator.setProgressCompat(received.coerceAtMost(total), true)
+        indicator.max = PROGRESS_MAX
+        indicator.setProgressCompat(progress, animated)
     }
 
     private fun bindLevels(layout: LinearLayout, id: String, levels: List<Level>) {
@@ -212,6 +211,8 @@ class StudyAdapter(private val studyLoader: StudyLoader) :
 
         //notifyItemChanged payload for loading progress, see onBindViewHolder(holder, position, payloads)
         const val PAYLOAD_PROGRESS = "progress"
+
+        const val PROGRESS_MAX = 1000
     }
 
     override fun getItemCount(): Int {
