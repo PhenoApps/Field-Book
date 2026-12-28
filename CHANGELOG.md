@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Changed
+- Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
 
 ### Fixed
 
