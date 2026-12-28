@@ -26,12 +26,15 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/act_camera_toolbar" />
 
+    <!-- fills the space below the toolbar, and fitCenter shows the whole camera frame in it
+         whichever way the device is held -->
     <androidx.camera.view.PreviewView
         android:id="@+id/act_camera_pv"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
         app:scaleType="fitCenter"
-        app:layout_constraintDimensionRatio="H,3:4"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/act_camera_toolbar"
         app:layout_constraintBottom_toBottomOf="parent"/>
 

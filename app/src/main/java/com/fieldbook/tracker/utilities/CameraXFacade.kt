@@ -879,6 +879,12 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                 val frameLeft = (w - frameWidth) / 2
                 val frameTop = (h - frameHeight) / 2
 
+                // visible part of the frame, the bars around it aren't dimmed
+                val visibleLeft = frameLeft.coerceAtLeast(0f)
+                val visibleTop = frameTop.coerceAtLeast(0f)
+                val visibleRight = (frameLeft + frameWidth).coerceAtMost(w)
+                val visibleBottom = (frameTop + frameHeight).coerceAtMost(h)
+
                 // compute crop rect in view coordinates
                 val left = frameLeft + normalizedRect.left * frameWidth
                 val top = frameTop + normalizedRect.top * frameHeight
@@ -887,21 +893,21 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 // add a small padding to the crop rect visually
                 val pad = 8f
-                val topAdj = (top - pad).coerceIn(0f, h)
-                val bottomAdj = (bottom + pad).coerceIn(0f, h)
-                val leftAdj = (left - pad).coerceIn(0f, w)
-                val rightAdj = (right + pad).coerceIn(0f, w)
+                val topAdj = (top - pad).coerceIn(visibleTop, visibleBottom)
+                val bottomAdj = (bottom + pad).coerceIn(visibleTop, visibleBottom)
+                val leftAdj = (left - pad).coerceIn(visibleLeft, visibleRight)
+                val rightAdj = (right + pad).coerceIn(visibleLeft, visibleRight)
 
                 // draw four rectangles around the crop area (top, left, right, bottom)
                 paint.color = dimColor
                 // top
-                canvas.drawRect(0f, 0f, w, topAdj, paint)
+                canvas.drawRect(visibleLeft, visibleTop, visibleRight, topAdj, paint)
                 // left
-                canvas.drawRect(0f, topAdj, leftAdj, bottomAdj, paint)
+                canvas.drawRect(visibleLeft, topAdj, leftAdj, bottomAdj, paint)
                 // right
-                canvas.drawRect(rightAdj, topAdj, w, bottomAdj, paint)
+                canvas.drawRect(rightAdj, topAdj, visibleRight, bottomAdj, paint)
                 // bottom
-                canvas.drawRect(0f, bottomAdj, w, h, paint)
+                canvas.drawRect(visibleLeft, bottomAdj, visibleRight, visibleBottom, paint)
 
             } catch (e: Exception) {
                 // swallow layout/draw errors

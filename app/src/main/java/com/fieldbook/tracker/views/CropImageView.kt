@@ -54,29 +54,22 @@ class CropImageView : ConstraintLayout {
          */
         const val MIN_DISTANCE_BETWEEN_HANDLES_DP = 32
         const val DEFAULT_CROP_COORDINATES = "0.00, 0.00, 1.00, 1.00"
+
+        /**
+         * Reads "left, top, right, bottom". Older versions saved the numbers with the device
+         * language's decimal separator, such as "0,10, 0,20, 0,90, 0,80", so those are read too.
+         * @return null if the text isn't four numbers
+         */
         fun parseRectCoordinates(rectCoordinates: String): RectF? {
 
-            if (rectCoordinates.isNotBlank()) {
-                val rect = RectF()
-                val values = rectCoordinates.split(",")
-                if (values.size == 4) {
-                    try {
-                        rect.left = values[0].toFloat()
-                        rect.top = values[1].toFloat()
-                        rect.right = values[2].toFloat()
-                        rect.bottom = values[3].toFloat()
+            val parts = rectCoordinates.trim().split(", ").takeIf { it.size == 4 }
+                ?: rectCoordinates.split(",")
 
-                        return rect
+            val values = parts.mapNotNull { it.trim().replace(',', '.').toFloatOrNull() }
 
-                    } catch (e: Exception) {
+            if (parts.size != 4 || values.size != 4) return null
 
-                        e.printStackTrace()
-
-                    }
-                }
-            }
-
-            return null
+            return RectF(values[0], values[1], values[2], values[3])
         }
     }
 
@@ -310,34 +303,16 @@ class CropImageView : ConstraintLayout {
      */
     private fun positionHandlesFromNormalized(): Boolean {
 
-        val input = editText?.text?.toString() ?: return false
-        if (input.isBlank()) return false
+        val rect = parseRectCoordinates(editText?.text?.toString() ?: "") ?: return false
 
-        val values = input.split(",")
-        if (values.size != 4) return false
-
-        return try {
-
-            val topLeftX = values[0].trim().toFloat()
-            val topLeftY = values[1].trim().toFloat()
-            val bottomRightX = values[2].trim().toFloat()
-            val bottomRightY = values[3].trim().toFloat()
-
-            imageView?.let { iv ->
-                cropHandleTop?.y = iv.y + topLeftY * iv.height - handleSize / 2
-                cropHandleBottom?.y = iv.y + bottomRightY * iv.height - handleSize / 2
-                cropHandleStart?.x = iv.x + topLeftX * iv.width - handleSize / 2
-                cropHandleEnd?.x = iv.x + bottomRightX * iv.width - handleSize / 2
-            }
-
-            true
-
-        } catch (e: Exception) {
-
-            e.printStackTrace()
-
-            false
+        imageView?.let { iv ->
+            cropHandleTop?.y = iv.y + rect.top * iv.height - handleSize / 2
+            cropHandleBottom?.y = iv.y + rect.bottom * iv.height - handleSize / 2
+            cropHandleStart?.x = iv.x + rect.left * iv.width - handleSize / 2
+            cropHandleEnd?.x = iv.x + rect.right * iv.width - handleSize / 2
         }
+
+        return true
     }
 
     private fun submitCoordinatesToUi() {
@@ -568,8 +543,9 @@ class CropImageView : ConstraintLayout {
                 (cropHandleBottom!!.y - imageView!!.y + handleSize / 2) / imageView!!.height
 
             editText?.setText(
+                //commas separate the values, so the decimals always need a point
                 String.format(
-                    Locale.getDefault(),
+                    Locale.US,
                     "%.2f, %.2f, %.2f, %.2f",
                     topLeftX,
                     topLeftY,

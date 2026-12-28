@@ -6,11 +6,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.Point
+import android.graphics.RectF
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.fieldbook.tracker.R
+import com.fieldbook.tracker.views.CropImageView
 import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
@@ -135,7 +137,10 @@ class BitmapLoader {
          */
         fun cropBitmap(context: Context?, imageUri: Uri, rectCoordinates: String): Bitmap {
 
-            val (tlx, tly, blx, bly) = rectCoordinates.split(",").map { it.toFloat() }
+            //keep the whole image if the coordinates can't be read
+            val rect = CropImageView.parseRectCoordinates(rectCoordinates) ?: RectF(0f, 0f, 1f, 1f).also {
+                Log.w(TAG, "Could not read crop coordinates: $rectCoordinates")
+            }
 
             //load bmp from uri
             val bmp = context?.let { loadUpright(it, imageUri) }
@@ -146,10 +151,10 @@ class BitmapLoader {
 
             //convert normalized coordinates to relative image coordinates,
             //ordering corners in case the handles crossed
-            val rtlx = min(max((min(tlx, blx) * w).toInt(), 0), w - 1)
-            val rtly = min(max((min(tly, bly) * h).toInt(), 0), h - 1)
-            val rblx = min(max((max(tlx, blx) * w).toInt(), 0), w)
-            val rbly = min(max((max(tly, bly) * h).toInt(), 0), h)
+            val rtlx = min(max((min(rect.left, rect.right) * w).toInt(), 0), w - 1)
+            val rtly = min(max((min(rect.top, rect.bottom) * h).toInt(), 0), h - 1)
+            val rblx = min(max((max(rect.left, rect.right) * w).toInt(), 0), w)
+            val rbly = min(max((max(rect.top, rect.bottom) * h).toInt(), 0), h)
 
             //ensure a non-empty crop that stays within the bitmap bounds
             val iw = min(max(rblx - rtlx, 1), w - rtlx)
