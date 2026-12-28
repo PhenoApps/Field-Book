@@ -41,7 +41,9 @@ public class AppearancePreferencesFragment extends PreferenceFragmentCompat {
         setPreferencesFromResource(R.xml.preferences_appearance, rootKey);
         PreferenceManager.setDefaultValues(getActivity(), R.xml.preferences_appearance, true);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_title));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_title));
+        }
 
         Bundle arguments = getArguments();
         if (arguments == null || !arguments.getBoolean(GeneralKeys.INFOBAR_UPDATE, false)) {
@@ -106,7 +108,9 @@ public class AppearancePreferencesFragment extends PreferenceFragmentCompat {
 
         updateLanguageSummary();
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_title));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_title));
+        }
 
     }
 
