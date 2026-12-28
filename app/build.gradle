@@ -146,6 +146,7 @@ tasks.withType(KotlinCompile).configureEach {
 dependencies {
 
     implementation project(':brapi-provider')
+    implementation project(':label-print')
     implementation project(':uvc')
 
     //seven segment display compose ui

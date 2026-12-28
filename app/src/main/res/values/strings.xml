@@ -676,6 +676,7 @@
         <item quantity="other">Auto advance: %d digits</item>
     </plurals>
     <string name="trait_detail_chip_auto_advance_digits_off">Auto advance off</string>
+    <string name="trait_detail_chip_print_template">Template: %s</string>
 
     <string name="trait_parameter_allow_multicat">Multiple Category Selection</string>
     <string name="trait_parameter_allow_other">Allow Other Category</string>
@@ -890,29 +891,32 @@
 
     <!--- Trait Layout: Zebra label print -->
     <string name="trait_layout_data_stored">Saved</string>
-    <string name="trait_layout_print_label_size_title">Size:</string>
-    <string name="trait_layout_print_text_field_title">Text:</string>
-    <string name="trait_layout_print_text_field_title_2">Text2:</string>
-    <string name="trait_layout_print_text_field_title_3">Text3:</string>
-    <string name="trait_layout_print_text_field_title_4">Text4:</string>
-    <string name="trait_layout_print_barcode_field_title">Barcode:</string>
-    <string name="trait_layout_print_label_copies_title">Copies:</string>
-    <string name="trait_layout_print_label_simple_text">simple</string>
     <string name="trait_layout_print_label_detailed_text">detailed</string>
     <string name="trait_layout_print_label_date_option">date</string>
     <string name="trait_layout_print_label_blank_option">blank</string>
+
+    <!-- Label print dialogs -->
+    <string name="label_config_title">Label Configuration</string>
+    <string name="label_config_calibrate">Calibrate</string>
+    <string name="label_config_connect_printer">Connect to printer</string>
+    <plurals name="label_config_copies_count">
+        <item quantity="one">%d copy</item>
+        <item quantity="other">%d copies</item>
+    </plurals>
+    <string name="label_config_copies_decrease">Fewer copies</string>
+    <string name="label_config_copies_increase">More copies</string>
+    <string name="label_config_template">Template</string>
+    <string name="label_fields_title">Label Fields</string>
+    <string name="label_fields_select">Select…</string>
+    <string name="label_fields_unassigned">Choose what to print in each field, fields left empty print blank.</string>
+    <string name="label_config_template_required">Choose a label template</string>
+    <string name="zpl_template_create_new">＋ Create New</string>
 
     <string name="printer_open">Printer is open</string>
     <string name="printer_paused">Printer is paused</string>
     <string name="printer_empty">Printer is empty</string>
     <string name="printer_not_connected">Printer not connected</string>
     <string name="no_device_paired">No device paired</string>
-
-    <string name="trait_labelprint_connect_button_description">Button which connects a printer.</string>
-    <string name="trait_labelprint_preview_description">Label preview.</string>
-    <string name="trait_labelprint_print_button_description">Button which prints labels configured in this dialog.</string>
-
-    <string name="printer_success">Print success</string>
     <string name="bluetooth_printer_choose_device_title">Choose bluetooth device to print from.</string>
 
     <!--- Trait Layout: Counter -->
@@ -1113,6 +1117,13 @@
 
     <!-- Appearance -->
     <string name="preferences_appearance_title">Appearance</string>
+
+    <!-- Labels -->
+    <string name="preferences_labels_title">Labels</string>
+    <string name="preferences_labels_printer_summary">Configure the default Bluetooth printer</string>
+    <string name="preferences_labels_templates_title">Label templates</string>
+    <string name="preferences_labels_templates_description">Add, edit and choose the default label template</string>
+    <string name="preferences_labels_templates_summary">Default: %1$s</string>
     <string name="preferences_appearance_application_title">Application</string>
 
     <string name="preferences_appearance_theme_title">Theme</string>
@@ -2290,5 +2301,12 @@
     <string name="view_trait_innospectra_unknown">Unknown</string>
     <string name="view_trait_innospectra_na">N/A</string>
     <string name="unknown">Unknown</string>
+    <string name="calibration_sent">Calibration sent</string>
+    <string name="calibration_failed">Calibration failed</string>
+    <string name="export_successful">Export successful</string>
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="print_failed">Print failed</string>
+    <string name="label_print_no_template">No label template found. Choose a template for this trait or set a default template in Settings → Labels.</string>
+    <string name="zpl_editor_save_failed">Could not save the template</string>
 
 </resources>

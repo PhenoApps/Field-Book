@@ -18,6 +18,7 @@ import com.fieldbook.tracker.database.migrators.MulticatToCategoricalVersion20
 import com.fieldbook.tracker.database.migrators.SpectralMigratorVersion16
 import com.fieldbook.tracker.database.migrators.TraitAliasSynonymVersion18
 import com.fieldbook.tracker.database.migrators.StudyConfigurationVersion17
+import com.fieldbook.tracker.database.migrators.ZplTemplateMigratorVersion22
 import com.fieldbook.tracker.objects.TraitObject
 
 /**
@@ -482,7 +483,8 @@ class Migrator {
             //branches in the same release share version 22, each migrator runs even if another fails
             listOf(
                 ObservationIndexMigratorVersion22(),
-                StudyDbLevelsMigratorVersion22()
+                StudyDbLevelsMigratorVersion22(),
+                ZplTemplateMigratorVersion22()
             ).forEach { migrator ->
                 migrator.migrate(db)
                     .onFailure {

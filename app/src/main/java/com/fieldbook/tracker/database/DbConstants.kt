@@ -58,6 +58,13 @@ object GroupsTable {
     }
 }
 
+object LabelTemplateTable {
+    const val TABLE_NAME = "label_templates"
+    const val ID = "id"
+    const val NAME = "name"
+    const val ZPL = "zpl"
+}
+
 object ObservationVariableAttributeDetailsView {
     const val VIEW_NAME = "observation_variable_attribute_details_view"
     const val INTERNAL_ID = "internal_id_observation_variable"
@@ -93,4 +100,5 @@ object ObservationVariableAttributeDetailsView {
     const val CAMERA_AWB_LOCK = "cameraAwbLock"
     const val CAMERA_SAVE_RAW = "cameraSaveRaw"
     const val CAMERA_ZOOM_RATIO = "cameraZoomRatio"
+    const val PRINT_TEMPLATE_ID = "printTemplateId"
 }

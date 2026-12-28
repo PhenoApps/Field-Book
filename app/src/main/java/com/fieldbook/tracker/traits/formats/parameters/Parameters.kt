@@ -18,7 +18,8 @@ enum class Parameters {
     DURATION,
     CAPTURE_VIDEO,
     OUTLIER_DETECTION,
-    AUTO_ADVANCE_DIGITS;
+    AUTO_ADVANCE_DIGITS,
+    PRINT_TEMPLATE;
 
     companion object {
 
@@ -29,7 +30,8 @@ enum class Parameters {
             "closeKeyboardOnOpen",
             "cropImage",
             "attachMedia",
-            "allowOther"
+            "allowOther",
+            "printTemplate"
         )
     }
 }

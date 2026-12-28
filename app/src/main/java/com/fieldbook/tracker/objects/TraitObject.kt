@@ -161,6 +161,10 @@ class TraitObject {
         get() = attributeValues.getString(TraitAttributes.CAMERA_ZOOM_RATIO)
         set(value) = attributeValues.setValue(TraitAttributes.CAMERA_ZOOM_RATIO, value)
 
+    var printTemplateId: String
+        get() = attributeValues.getString(TraitAttributes.PRINT_TEMPLATE_ID)
+        set(value) = attributeValues.setValue(TraitAttributes.PRINT_TEMPLATE_ID, value)
+
     companion object {
 
         fun fromJson(json: TraitJson, maxPosition: Int, originalFileName: String) = TraitObject().apply {
@@ -257,7 +261,8 @@ class TraitObject {
                 cameraExposureTimeNs == that.cameraExposureTimeNs &&
                 cameraAwbLock == that.cameraAwbLock &&
                 cameraSaveRaw == that.cameraSaveRaw &&
-                cameraZoomRatio == that.cameraZoomRatio
+                cameraZoomRatio == that.cameraZoomRatio &&
+                printTemplateId == that.printTemplateId
     }
 
     override fun hashCode(): Int {
@@ -270,7 +275,7 @@ class TraitObject {
             autoSwitchPlot, unit, invalidValues, attachAudio, attachPhoto, attachVideo,
             allowOther, duration, sensitivity, captureVideo, outlierDetection, autoAdvanceDigits,
             cameraExposureMode, cameraIso, cameraExposureTimeNs, cameraAwbLock, cameraSaveRaw,
-            cameraZoomRatio
+            cameraZoomRatio, printTemplateId
         )
     }
 
@@ -320,6 +325,7 @@ class TraitObject {
         t.cameraAwbLock = this.cameraAwbLock
         t.cameraSaveRaw = this.cameraSaveRaw
         t.cameraZoomRatio = this.cameraZoomRatio
+        t.printTemplateId = this.printTemplateId
 
         return t
     }
