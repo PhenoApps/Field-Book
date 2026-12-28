@@ -135,6 +135,12 @@ class ZipUtil {
             } catch (io: IOException) {
 
                 io.printStackTrace()
+
+            } catch (se: SecurityException) {
+
+                // the provider can deny read access to a file (e.g. media owned by another app),
+                // skip it rather than failing the entire zip
+                Log.w("ZipUtil", "Skipping unreadable file in zip: ${file.uri}", se)
             }
         }
 

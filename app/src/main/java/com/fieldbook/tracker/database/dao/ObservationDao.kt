@@ -37,6 +37,36 @@ class ObservationDao {
         const val TAG = "ObservationDao"
 
         /**
+         * For each observation unit in the study, the ids of the given traits that have a non-null value.
+         * Units with none of the traits collected are absent from the map.
+         * Used to skip collected entries without building the full export table.
+         */
+        fun getCollectedTraitIdsByUnit(studyId: Int, traitIds: List<String>): Map<Int, Set<String>> = withDatabase { db ->
+
+            val ids = traitIds.mapNotNull { it.toIntOrNull() }.distinct()
+
+            if (ids.isEmpty()) return@withDatabase emptyMap()
+
+            val query = """
+                SELECT units.${ObservationUnit.PK}, obs.${ObservationVariable.FK}
+                FROM ${Observation.tableName} AS obs
+                JOIN ${ObservationUnit.tableName} AS units ON units.observation_unit_db_id = obs.${ObservationUnit.FK}
+                WHERE obs.${Study.FK} = $studyId AND units.${Study.FK} = $studyId
+                    AND obs.value IS NOT NULL
+                    AND obs.${ObservationVariable.FK} IN (${ids.joinToString(",")})
+            """.trimIndent()
+
+            db.rawQuery(query, null).use { cursor ->
+                val collected = HashMap<Int, MutableSet<String>>()
+                while (cursor.moveToNext()) {
+                    collected.getOrPut(cursor.getInt(0)) { HashSet() }.add(cursor.getInt(1).toString())
+                }
+                collected
+            }
+
+        } ?: emptyMap()
+
+        /**
          * Returns null when no observation carries [id].
          *
          * toFirst() answers a miss with an empty row rather than nothing, and ObservationModel

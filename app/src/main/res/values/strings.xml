@@ -156,9 +156,13 @@
     <string name="list_item_field_sort_drag_content_description">Drag to move item.</string>
     <string name="dialog_field_sort_no_attributes_found">No attributes found.</string>
     <string name="dialog_field_sort_no_more_attributes_found">All attributes have been used.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Deletes all sort entries.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Reverses sort order.</string>
     <string name="dialog_field_sort_add_content_description">Opens a dialog to add a new attribute to sort by.</string>
+    <string name="field_sort_serpentine_content_description">Alternates the direction of this column in every other group of the column above it.</string>
+    <string name="field_sort_add_column">Add column</string>
+    <string name="field_sort_clear">Clear</string>
+    <string name="field_sort_preview">Preview</string>
+    <string name="field_sort_more_entries">and %1$d more</string>
 
     <!-- Modify -->
     <string name="fields_rename_study">Rename</string>
@@ -201,6 +205,7 @@
     <string name="act_field_editor_failed_to_read_columns">Field Book could not load the file.</string>
     <string name="act_field_editor_load_file_failed">An error occurred during file load.</string>
     <string name="act_field_editor_file_open_failed">File failed to open.</string>
+    <string name="act_field_editor_file_too_large">This file is too large to import as an Excel file. Save it as a CSV file and import that instead.</string>
 
     <!-- Field Creator  -->
     <string name="field_creator_activity_toolbar_title">Create New Field</string>
@@ -536,6 +541,7 @@
     <string name="trait_brapi_display_dialog_title">Select Button Text</string>
     <string name="trait_brapi_label_display">Show Labels (e.g. %s)</string>
     <string name="trait_brapi_value_display">Show Values (e.g. %s)</string>
+    <string name="trait_brapi_indicator">Imported via BrAPI</string>
     <string name="error_loading_trait_detail">Error loading trait info</string>
     <string name="error_deleting_trait">Error: Could not delete the trait</string>
     <string name="error_updating_trait_resource_file">Error updating trait resource file</string>
@@ -561,6 +567,8 @@
     <string name="trait_detail_chip_automatic_switch">Automatic advance</string>
     <string name="trait_detail_chip_format_date">Format: %s</string>
     <string name="trait_detail_chip_transfer_images">Transfer images</string>
+    <string name="trait_detail_chip_capture_photo">Photo</string>
+    <string name="trait_detail_chip_capture_video">Video</string>
     <string name="trait_detail_chip_invalid_value">Outlier values</string>
     <string name="trait_detail_chip_severities">Severities</string>
     <string name="trait_detail_chip_duration">Duration: %s</string>
@@ -660,6 +668,7 @@
     <string name="menu_data_grid_action_grid_view">Grid View</string>
     <string name="menu_data_grid_action_map_attributes">Set Row/Column</string>
     <string name="map_view_no_layout">Field layout not available. Open Map Settings to define the row and column attributes.</string>
+    <string name="map_view_layout_too_large">This field layout is too large to show as a map. Choose different row and column attributes.</string>
     <string name="map_view_choose_attributes_title">Choose Row and Column</string>
     <string name="map_settings_title">Map Settings</string>
     <string name="map_settings_row_attribute">Row attribute</string>
@@ -751,6 +760,17 @@
     <string name="gopro_error_capture_failed">The GoPro capture failed.</string>
     <string name="gopro_error_no_new_photo">The GoPro did not produce a new photo.</string>
     <string name="gopro_error_download_failed">Could not copy the photo from the GoPro.</string>
+    <string name="list_item_image_on_camera_title">Stored on camera</string>
+    <string name="list_item_image_on_camera_message">This file was not copied to Field Book. It is saved on the camera as:\n\n%s</string>
+    <string name="gopro_error_record_failed">The GoPro did not start recording.</string>
+    <string name="gopro_error_no_new_video">The GoPro did not produce a new video.</string>
+    <string name="gopro_error_record_busy">Still finishing the previous recording.</string>
+    <string name="gopro_error_stop_unconfirmed">The GoPro did not confirm that it stopped recording. Press stop again, or stop it on the camera.</string>
+    <string name="gopro_video_notice_title">GoPro video</string>
+    <string name="gopro_video_notice_message">Videos stay on the GoPro memory card and are not copied to Field Book. Field Book saves the name of each video file as the observation.</string>
+    <string name="capture_mode_locked_title">Capture mode locked</string>
+    <string name="capture_mode_locked_message">Photo or video cannot be changed because data has already been collected with this trait. Create a new trait to collect the other type.</string>
+    <string name="range_navigation_locked">Finish the current capture before moving to another plot.</string>
 
     <!-- Trait Layout: USB Camera -->
     <string name="trait_usb_camera_zoom_in_button_text">Zoom in</string>
@@ -833,6 +853,7 @@
     <!--- Save failure -->
     <string name="dialog_save_failed_title">Couldn\'t save this value</string>
     <string name="dialog_save_failed_message">Nothing was recorded for entry %1$s. The value is still on screen but it is not in the database.\n\nThis usually means the device is out of storage. Free up space, then retry.\n\nDon\'t keep collecting until a value saves — anything you enter will be lost.</string>
+    <string name="camera_save_failed_message">%1$s was captured but not recorded for entry %2$s.\n\nThis usually means the device is out of storage. Free up space, then retry.</string>
     <string name="dialog_save_failed_retry">Retry</string>
     <string name="dialog_save_failed_dismiss">Dismiss</string>
 
@@ -966,6 +987,15 @@
     <string name="preferences_system_debugging_title">Debugging</string>
     <string name="pref_debug_application_title">Debug Application</string>
     <string name="pref_debug_application_summary">Obtain a file to help developers debug issues in the app</string>
+    <string name="pref_debug_logcat_title">Debug Log</string>
+    <string name="pref_debug_logcat_summary">Writes logs to a file for a limited time.</string>
+    <string name="pref_debug_logcat_running">Recording until %s</string>
+    <string name="pref_debug_logcat_off">Off</string>
+    <string name="pref_debug_logcat_1_minute">1 minute</string>
+    <string name="pref_debug_logcat_3_minutes">3 minutes</string>
+    <string name="pref_debug_logcat_5_minutes">5 minutes</string>
+    <string name="pref_debug_logcat_started">Debug log started: %s</string>
+    <string name="pref_debug_logcat_stopped">Debug log saved</string>
     <string name="pref_profile_crashlytics_user_id_enabled">Unique ID</string>
     <string name="pref_profile_crashlytics_user_id_enabled_summary">Include an anonymous, unique ID in crash logs to help the development team fix bugs</string>
     <string name="pref_profile_crashlytics_refresh_title">Refresh ID</string>
@@ -1673,6 +1703,7 @@
     <!-- Video recording messages -->
     <string name="video_recording_started">Video recording started</string>
     <string name="video_recording_saved">Video recording saved</string>
+    <string name="trait_video_crop_unsupported">Video cropping isn\'t available on this device. Videos will be saved without cropping.</string>
 
     <!-- Audio pause not supported message -->
     <string name="field_audio_pause_not_supported">Pause/resume is not supported on this device</string>
@@ -1836,6 +1867,7 @@
     <string name="canopy_cover_preview_description">Captured image with green canopy overlay</string>
     <string name="canopy_cover_capture_description">Capture image for canopy cover analysis</string>
     <string name="canopy_cover_embiggen_description">Expand captured image to full screen</string>
+    <string name="canopy_cover_thumbnail_description">Canopy overlay for the selected measurement. Tap to expand to full screen</string>
     <string name="canopy_cover_overwrite_title">Overwrite canopy image?</string>
     <string name="canopy_cover_overwrite_message">Capturing a new image will replace the current canopy image and value for this observation.</string>
     <string name="canopy_cover_overwrite_positive">Overwrite</string>
@@ -1962,6 +1994,7 @@
     <string name="logging_out_please_wait">Logging out, please wait.</string>
 
     <string name="traits_save_image_parameter">Copy image to Field Book</string>
+    <string name="traits_capture_video_parameter">Record video</string>
 
     <!-- Stop Watch Trait Button content descriptions-->
     <string name="reset">Reset</string>
