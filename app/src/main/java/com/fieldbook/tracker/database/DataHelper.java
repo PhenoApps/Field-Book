@@ -1273,7 +1273,14 @@ public class DataHelper {
      */
 
     public void deleteDatabase() {
+
+        // the connection is shared and outlives the activities, left open it would keep
+        // reading and writing the deleted file until the process ends
+        close();
+
         context.deleteDatabase(DATABASE_NAME);
+
+        open();
     }
 
     /**

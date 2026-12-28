@@ -107,12 +107,33 @@ class ObservationUnitPropertyDao {
             }
         }
 
+        /**
+         * Returns the quoted name of the column holding the internal unit id.
+         * An imported attribute named "id" takes that name and CREATE TABLE AS renames ours to id:N, so it
+         * is found by position: StudyDao.switchField always selects it second to last, before geo_coordinates.
+         */
+        private fun getUnitIdColumn(db: SQLiteDatabase): String {
+
+            val columns = db.rawQuery("PRAGMA table_info($sObservationUnitPropertyViewName)", null).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val names = mutableListOf<String>()
+                while (cursor.moveToNext()) {
+                    names.add(cursor.getString(nameIndex))
+                }
+                names
+            }
+
+            val name = columns.getOrNull(columns.size - 2) ?: "id"
+
+            return "\"${name.replace("\"", "\"\"")}\""
+        }
+
         fun getRangeFromId(firstName: String, secondName: String, uniqueName: String, id: Int): RangeObject = withDatabase { db ->
 
             RangeObject().apply {
 
                 val model = db.query(sObservationUnitPropertyViewName,
-                    where = "id = ?",
+                    where = "${getUnitIdColumn(db)} = ?",
                     whereArgs = arrayOf(id.toString())).toFirst()
 
                 primaryId = model[firstName].toString()
@@ -136,21 +157,8 @@ class ObservationUnitPropertyDao {
 
             val column = "\"${uniqueName.replace("\"", "\"\"")}\""
 
-            // an attribute named "id" shadows the unit id column, CREATE TABLE AS renames ours to id:N
-            val idColumn = db.rawQuery("PRAGMA table_info($sObservationUnitPropertyViewName)", null).use { cursor ->
-                val nameIndex = cursor.getColumnIndex("name")
-                var unitIdColumn = "id"
-                while (cursor.moveToNext()) {
-                    val name = cursor.getString(nameIndex)
-                    if (name.startsWith("id:", ignoreCase = true)) {
-                        unitIdColumn = "\"${name.replace("\"", "\"\"")}\""
-                    }
-                }
-                unitIdColumn
-            }
-
             db.rawQuery(
-                "SELECT $idColumn FROM $sObservationUnitPropertyViewName WHERE $column = ?",
+                "SELECT ${getUnitIdColumn(db)} FROM $sObservationUnitPropertyViewName WHERE $column = ?",
                 arrayOf(value)
             ).use { cursor ->
                 val ids = mutableSetOf<Int>()
