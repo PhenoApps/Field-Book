@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 ### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1584)
 
 ## [v7.3.5] - 2026-11-24
 
