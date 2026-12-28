@@ -153,7 +153,8 @@ Conflicts can be resolved with several different merge options:
 
 - Server: replace local observations with the remote values
 - Local: keep local observation values
-- Recent: keep the most recent observation value
+- Recent: keep the most recent observation value.
+Conflicts without an observation time on both sides stay in the list to be resolved with another option.
 - Manual: decide for each conflict
 
 Uploading also checks the server for conflicts first, so an edit is not uploaded over a server change that Field Book can detect.

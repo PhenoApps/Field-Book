@@ -1243,8 +1243,16 @@ class BrapiSyncEngine @Inject constructor(
      * edits are uploaded.
      *
      * Returns immediately with [AutoSyncResult.skipped] if this study is already syncing.
+     *
+     * @param claimSave called once the download is ready to save, false abandons the sync before
+     * anything is written
+     * @param onSaved called when the downloaded data is saved, before the upload starts
      */
-    suspend fun autoSync(studyId: Int): AutoSyncResult = withContext(Dispatchers.IO) {
+    suspend fun autoSync(
+        studyId: Int,
+        claimSave: () -> Boolean = { true },
+        onSaved: () -> Unit = {}
+    ): AutoSyncResult = withContext(Dispatchers.IO) {
 
         val lock = lockFor(studyId)
         if (!lock.tryLock()) return@withContext AutoSyncResult(skipped = true)
@@ -1263,11 +1271,15 @@ class BrapiSyncEngine @Inject constructor(
 
             val downloaded = downloadServerObservations(brAPIService, study)
 
+            if (!claimSave()) throw CancellationException("Skipped before the download was saved")
+
             val beforeDownload = loadLocalStatus(studyId)
             val resolution = resolveObservationStatus(downloaded, beforeDownload, traitsById)
             val skippedUpdates = saveDownloadedObservations(study, resolution, traitsById)
 
             markStudySynced(studyId)
+
+            onSaved()
 
             // Upload
 

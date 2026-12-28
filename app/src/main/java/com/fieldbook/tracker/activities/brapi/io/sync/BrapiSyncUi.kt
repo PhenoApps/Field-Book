@@ -271,6 +271,17 @@ fun BrapiSyncScreen(
                                 onStrategyChange = { new -> selectedStrategy = new }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            val withoutTimes = uiState.pendingConflicts.count { !it.hasTimes }
+                            if (selectedStrategy is MergeStrategy.MostRecent && withoutTimes > 0) {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.brapi_conflicts_without_times,
+                                        withoutTimes,
+                                        withoutTimes
+                                    ),
+                                    style = AppTheme.typography.bodyStyle
+                                )
+                            }
                             if (selectedStrategy is MergeStrategy.Manual) {
                                 PendingConflictsList(
                                     conflicts = uiState.pendingConflicts,

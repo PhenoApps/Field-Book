@@ -113,11 +113,15 @@ Press <img class="icon" src="_static/icons/fields/sync.png"> **Sync Settings** t
 Automatic syncs download new observations from the server and then upload new and edited observations, including images.
 They only include fields imported from the active server.
 
+If Collect is opened while an automatic sync is downloading, Field Book waits until the downloaded observations are saved and then opens Collect.
+Press **Skip sync** to open Collect right away instead.
+A skipped sync does not save or upload anything, and runs again the next time the field is opened.
+Uploads continue in the background while Collect is open.
+
 <!-- TODO: add brapi_sync_settings.png, showing the Sync Settings screen with Sync When Opening a Field and Notify on Reconnect turned on. -->
 
 Automatic syncs never make a choice on your behalf.
 If an observation was edited both on the device and on the server, both values are left as they are and the local edit is not uploaded.
-This includes an observation edited in Collect while a sync is running.
 See [Importing and merging observations](../brapi.md#importing-and-merging-observations) for how Field Book tells that the server copy changed, and when it cannot.
 If a new observation appears to already be on the server, it is not uploaded.
 Choices already made on the sync screen are followed, so a kept local value or a match chosen to upload again is uploaded.

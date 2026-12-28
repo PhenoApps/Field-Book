@@ -29,7 +29,9 @@ data class PendingConflictUi(
     val localValue: String,
     val serverValue: String,
     val localDbId: String?,
-    val serverDbId: String?
+    val serverDbId: String?,
+    // false when either observation has no time, so the most recent one cannot be told
+    val hasTimes: Boolean = true
 )
 
 data class PendingResyncChoiceUi(

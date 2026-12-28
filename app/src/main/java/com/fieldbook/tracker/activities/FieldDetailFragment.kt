@@ -60,6 +60,7 @@ import androidx.core.content.edit
 import com.fieldbook.tracker.activities.brapi.BrapiAuthActivity
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiAutoSyncManager
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiAutoSyncManager.AutoSyncStatus
+import com.fieldbook.tracker.activities.brapi.io.sync.BrapiCollectGate
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiSyncActivity
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiSyncEngine
 import com.fieldbook.tracker.utilities.InsetHandler
@@ -86,6 +87,9 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
 
     @Inject
     lateinit var autoSyncManager: BrapiAutoSyncManager
+
+    @Inject
+    lateinit var collectGate: BrapiCollectGate
 
     private var toolbar: Toolbar? = null
     private var fieldId: Int? = null
@@ -119,6 +123,9 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
 
     // Sync on open fires once per visit, not on every resume or rotation.
     private var autoSyncRequested = false
+
+    // Collect was started but this screen has not paused yet, see requestAutoSync.
+    private var openingCollect = false
 
     private val brapiSyncIntentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -289,6 +296,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
 
     override fun onResume() {
         super.onResume()
+        openingCollect = false
         loadFieldDetails()
     }
 
@@ -406,6 +414,11 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
     private fun requestAutoSync(field: FieldObject, context: Context) {
 
         if (autoSyncRequested) return
+
+        // The field can finish loading after the user has gone on to Collect, which a sync must not
+        // save data under. onResume loads the field again, so the sync runs on the way back.
+        if (openingCollect || !isResumed) return
+
         if (!preferences.getBoolean(PreferenceKeys.BRAPI_SYNC_ON_FIELD_OPEN, false)) return
         if (!canShowSyncStatus(field, context) || !autoSyncManager.canSync()) return
 
@@ -820,7 +833,11 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         }
     }
 
-    fun startCollectActivity() {
+    /**
+     * @param onHandled called once Collect has been opened, or right away when it cannot be. Opening
+     * can wait for an automatic sync, see [BrapiCollectGate].
+     */
+    fun startCollectActivity(onHandled: () -> Unit = {}) {
         var perms = arrayOf<String?>(
             Manifest.permission.VIBRATE,
             Manifest.permission.RECORD_AUDIO,
@@ -838,8 +855,15 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
         }
         if (EasyPermissions.hasPermissions(requireActivity(), *perms)) {
             if (fieldObject?.dateImport?.isNotEmpty() == true) {
-                val intent = Intent(context, CollectActivity::class.java)
-                startActivity(intent)
+                collectGate.openWhenReady(requireActivity()) {
+                    if (isAdded) {
+                        openingCollect = true
+                        startActivity(Intent(requireContext(), CollectActivity::class.java))
+                        onHandled()
+                    }
+                }
+            } else {
+                onHandled()
             }
         } else {
             // Do not have permissions, request them now
@@ -847,6 +871,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
                 this, getString(R.string.permission_rationale_trait_features),
                 PERMISSIONS_REQUEST_TRAIT_DATA, *perms
             )
+            onHandled()
         }
     }
 
@@ -874,8 +899,7 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             val archivedActivity = activity as? FieldArchivedActivity
             if (archivedActivity != null) {
                 // start collect while still attached, finishing first detaches this fragment
-                startCollectActivity()
-                archivedActivity.finish()
+                startCollectActivity { archivedActivity.finish() }
             } else {
                 Handler(Looper.getMainLooper()).postDelayed({
                     if (isAdded) startCollectActivity()

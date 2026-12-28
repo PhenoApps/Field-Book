@@ -762,7 +762,8 @@ class BrapiSyncViewModel @Inject constructor(
                     trait
                 ),
                 localDbId = c.localObservation.dbId,
-                serverDbId = c.serverObservation.dbId
+                serverDbId = c.serverObservation.dbId,
+                hasTimes = c.localObservation.timestamp != null && c.serverObservation.timestamp != null
             )
         }
         _uiState.update {
@@ -776,6 +777,7 @@ class BrapiSyncViewModel @Inject constructor(
     /**
      * Apply a user-selected merge strategy to pending conflicts and persist results.
      * Supports Manual strategy where a map of brapiId->choice is provided (true=server, false=local).
+     * MostRecent leaves conflicts without both observation times pending, for another strategy.
      */
     fun applyConflictResolution(
         strategy: MergeStrategy,
@@ -785,6 +787,7 @@ class BrapiSyncViewModel @Inject constructor(
 
         val toUpdateFromServer = mutableListOf<Observation>()
         val toKeepLocal = mutableListOf<BrapiSyncEngine.Conflict>()
+        val undecided = mutableListOf<Pair<Observation, Observation?>>()
 
         fun keepLocal(server: Observation, local: Observation?) {
             local?.let { toKeepLocal.add(BrapiSyncEngine.Conflict(server, it)) }
@@ -801,9 +804,13 @@ class BrapiSyncViewModel @Inject constructor(
 
             is MergeStrategy.MostRecent -> {
                 pendingConflicts.forEach { (server, local) ->
-                    if (local != null && local.timestamp > server.timestamp) keepLocal(server, local) else toUpdateFromServer.add(
-                        server
-                    )
+                    val localTime = local?.timestamp
+                    val serverTime = server.timestamp
+                    when {
+                        localTime == null || serverTime == null -> undecided.add(Pair(server, local))
+                        localTime > serverTime -> keepLocal(server, local)
+                        else -> toUpdateFromServer.add(server)
+                    }
                 }
             }
 
@@ -828,10 +835,15 @@ class BrapiSyncViewModel @Inject constructor(
 
         uiState.value.study?.studyId?.let { reviewDecisions.keepLocal(it, toKeepLocal) }
 
-        // clear and update ui state
-        pendingConflicts = emptyList()
+        // clear what was resolved and update ui state
+        pendingConflicts = undecided
 
-        _uiState.update { it.copy(pendingConflictsCount = 0, pendingConflicts = emptyList()) }
+        val undecidedIds = undecided.map { (server, local) -> server.dbId ?: local?.dbId ?: "" }.toSet()
+
+        _uiState.update { state ->
+            val remaining = state.pendingConflicts.filter { it.brapiId in undecidedIds }
+            state.copy(pendingConflictsCount = remaining.size, pendingConflicts = remaining)
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             if (toUpdateFromServer.isNotEmpty()) {

@@ -2017,6 +2017,10 @@
         <item quantity="other">All observations synced %d years ago</item>
     </plurals>
     <string name="brapi_sync_in_progress">Syncing…</string>
+    <!-- Shown when opening Collect while an automatic sync is downloading -->
+    <string name="brapi_sync_collect_wait_title">Finishing sync</string>
+    <string name="brapi_sync_collect_wait_message">Collect will open once the observations from the server are saved.</string>
+    <string name="brapi_sync_collect_wait_skip">Skip sync</string>
     <plurals name="brapi_sync_needs_review">
         <item quantity="one">%d observation needs review</item>
         <item quantity="other">%d observations need review</item>
@@ -2048,6 +2052,10 @@
     <plurals name="brapi_review_resync_message">
         <item quantity="one">%d new observation matches an observation already on the server. It may have been uploaded before without this device recording it, for example if the app closed during an upload. Link it to the server copy or upload it again.</item>
         <item quantity="other">%d new observations match observations already on the server. They may have been uploaded before without this device recording it, for example if the app closed during an upload. Link them to the server copies or upload them again.</item>
+    </plurals>
+    <plurals name="brapi_conflicts_without_times">
+        <item quantity="one">%d conflict has no time to compare and will stay in the list. Resolve it with another option.</item>
+        <item quantity="other">%d conflicts have no times to compare and will stay in the list. Resolve them with another option.</item>
     </plurals>
     <string name="brapi_review_resync_button">Review Matches</string>
     <plurals name="brapi_review_held_back">
