@@ -261,6 +261,7 @@ A preview table below the columns lists the first entries in their new order, wi
 Alternating groups of the first sort column are shaded, which makes serpentine ordering easy to check.
 Changes only take effect after pressing Save.
 
+<!-- TODO: replace field_detail_sort_joined.png, it still shows the old sort dialog. Show the Add column list, and a row then serpentine column sort with its preview table. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/fields/field_detail_sort_joined.png" width="1100px"> 
   <figcaption class="screenshot-caption"><i>Sorting entries by ascending row, then serpentine column</i></figcaption> 
