@@ -49,6 +49,9 @@ class BrapiObservationDownloader @Inject constructor(
 
     companion object {
         private const val TAG = "BrapiObsDownloader"
+
+        // rows written between checks for other threads waiting for the database
+        private const val YIELD_INTERVAL = 200
     }
 
     /**
@@ -165,6 +168,10 @@ class BrapiObservationDownloader @Inject constructor(
      *
      * The field's highest reps are read once and counted up in memory, and the inserts are written
      * in one transaction, rather than a rep query and a commit for each observation.
+     *
+     * The transaction gives way to other screens that need the database, a large save would freeze
+     * them otherwise. If it is interrupted the rows committed so far stay, and the next download
+     * skips them. The field must not be collected on meanwhile, the reps are not read again.
      */
     fun insert(
         field: FieldObject,
@@ -184,7 +191,9 @@ class BrapiObservationDownloader @Inject constructor(
 
         try {
 
-            observations.forEach { obs ->
+            observations.forEachIndexed { index, obs ->
+
+                if (index > 0 && index % YIELD_INTERVAL == 0) dataHelper.yieldTransaction()
 
                 obs.internalVariableDbId = obs.variableDbId
 

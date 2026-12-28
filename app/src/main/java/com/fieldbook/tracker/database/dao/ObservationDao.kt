@@ -52,6 +52,9 @@ class ObservationDao {
 
     companion object {
 
+        // rows written between checks for other threads waiting for the database
+        private const val YIELD_INTERVAL = 200
+
         const val TAG = "ObservationDao"
 
         /**
@@ -1041,9 +1044,10 @@ class ObservationDao {
 
         /**
          * Writes server values over local observations that are still unedited, as
-         * [updateObservationsByBrapiId] does unconditionally. Each row is checked again inside one
-         * transaction, so an edit made in Collect after a sync read the observations is never
-         * overwritten.
+         * [updateObservationsByBrapiId] does unconditionally. Each row is checked again in the same
+         * transaction that writes it, so an edit made in Collect after a sync read the observations
+         * is never overwritten. Between rows the transaction gives way to other threads waiting for
+         * the database, a large update would freeze them otherwise.
          *
          * @return the BrAPI ids of the observations skipped because they were edited, or no longer
          * exist. Every id when the database is unavailable, nothing was written.
@@ -1056,7 +1060,9 @@ class ObservationDao {
 
             try {
 
-                observations.forEach { obs ->
+                observations.forEachIndexed { index, obs ->
+
+                    if (index > 0 && index % YIELD_INTERVAL == 0) db.yieldIfContendedSafely()
 
                     val editedSinceSync = db.rawQuery(
                         "SELECT observation_time_stamp, last_synced_time FROM ${Observation.tableName} WHERE observation_db_id = ?",
@@ -1077,7 +1083,7 @@ class ObservationDao {
 
                     if (editedSinceSync) {
                         obs.dbId?.let { skipped.add(it) }
-                        return@forEach
+                        return@forEachIndexed
                     }
 
                     db.update(

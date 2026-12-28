@@ -1591,6 +1591,14 @@ public class DataHelper {
         openHelper.getWritableDatabase().beginTransaction();
     }
 
+    /**
+     * Lets other threads waiting for the database use it, for long transactions. When any are
+     * waiting, what was written so far is committed and the transaction continues after them.
+     */
+    public void yieldTransaction() {
+        openHelper.getWritableDatabase().yieldIfContendedSafely();
+    }
+
     public void endTransaction() {
         openHelper.getWritableDatabase().endTransaction();
     }
