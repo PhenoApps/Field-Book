@@ -85,7 +85,6 @@
         <item>brapi</item>
     </string-array>
 
-    <!-- Yes, they are entry entries -->
     <string-array name="pref_debug_logcat_duration_entries">
         <item>@string/pref_debug_logcat_off</item>
         <item>@string/pref_debug_logcat_1_minute</item>
@@ -100,6 +99,7 @@
         <item>5</item>
     </string-array>
 
+    <!-- Yes, they are entry entries -->
     <string-array name="pref_behavior_skip_entries_entries">
         <item>@string/preferences_behavior_skip_entries_disabled</item>
         <item>@string/preferences_behavior_skip_entries_with_data</item>

@@ -276,6 +276,11 @@ object LogcatRecorder {
         } catch (e: Exception) {
             Log.e(TAG, "Logcat recording ended.", e)
         }
+
+        // the stream or logcat process died, don't leave a dead session marked as running
+        synchronized(lock) {
+            if (output === stream) expireLocked()
+        }
     }
 
     private fun installCrashHandler() {
