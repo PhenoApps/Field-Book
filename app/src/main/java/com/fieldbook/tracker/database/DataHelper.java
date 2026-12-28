@@ -200,32 +200,16 @@ public class DataHelper {
     }
 
     /**
-     * Issue 1478, imported column names that collide with columns used when pivoting attributes
-     * into the ObservationUnitProperty table. Compared case-insensitively since sqlite column names are.
-     */
-    private static final List<String> PROTECTED_COLUMN_NAMES = Arrays.asList(
-            "id",
-            "study_id",
-            "internal_id_observation_unit",
-            "observation_unit_id",
-            "internal_id_observation_unit_value",
-            "observation_unit_value_name",
-            "observation_unit_attribute_db_id",
-            "internal_id_observation_unit_attribute",
-            "observation_unit_attribute_name"
-    );
-
-    /**
-     * Checks whether a column name can be imported as an observation unit attribute.
+     * Checks whether a column name can't be imported as an observation unit attribute (issue 1478).
+     * Attributes become columns of the ObservationUnitProperty table, which has its own id and geo_coordinates.
      * geo_coordinates is allowed with exact casing only, since it maps to the built-in column.
+     * Compared case-insensitively since sqlite column names are.
      */
     public static boolean isProtectedColumnName(String name) {
 
-        String lower = name.toLowerCase(Locale.ROOT);
+        if (name.equalsIgnoreCase("id")) return true;
 
-        if (PROTECTED_COLUMN_NAMES.contains(lower)) return true;
-
-        return lower.equals("geo_coordinates") && !name.equals("geo_coordinates");
+        return name.equalsIgnoreCase("geo_coordinates") && !name.equals("geo_coordinates");
     }
 
     /**
