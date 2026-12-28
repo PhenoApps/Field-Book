@@ -98,7 +98,7 @@ class ObservationVariableDao {
             withDatabase { db ->
 
                 val query = """
-                        SELECT id, value
+                        SELECT ObservationUnitProperty.id AS id, observations.value AS value
                         FROM observations, ObservationUnitProperty
                         WHERE observations.observation_unit_id = ObservationUnitProperty.'$uniqueName' 
                             AND ObservationUnitProperty.id = ? 
