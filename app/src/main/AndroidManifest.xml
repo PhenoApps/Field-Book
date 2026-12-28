@@ -35,7 +35,7 @@
         <!-- The Main Page activity that lists all other activities -->
         <activity
             android:name=".activities.ConfigActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:launchMode="singleTop"
@@ -109,42 +109,42 @@
         <!-- The settings page, each category has its own fragment class -->
         <activity
             android:name=".activities.PreferencesActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.filterer.BrapiStudyFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.filterer.BrapiTraitFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.BrapiProgramFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.BrapiSeasonsFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.BrapiTrialsFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.BrapiCropsFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.filter.BrapiStudyListsFilterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
@@ -154,7 +154,7 @@
             android:screenOrientation="portrait" />
 
         <activity android:name=".activities.brapi.io.BrapiTraitImporterActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait" />
 
@@ -248,7 +248,7 @@
             android:screenOrientation="portrait" />
         <activity
             android:name=".activities.brapi.io.sync.BrapiSyncActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|locale"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|locale|layoutDirection"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:theme="@style/AppTheme" />

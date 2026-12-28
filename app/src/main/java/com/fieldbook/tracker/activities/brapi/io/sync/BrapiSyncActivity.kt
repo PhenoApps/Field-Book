@@ -53,9 +53,12 @@ class BrapiSyncActivity : ThemedActivity() {
             return
         }
 
-        //initialize the ViewModel with the first field ID
-        fieldIds?.firstOrNull()?.let { id ->
-            viewModel.initialize(id)
+        //initialize the ViewModel with the first field ID, unless the screen was only restarted:
+        //the ViewModel is kept then, and initializing it again would reset a running sync
+        if (!viewModel.uiState.value.isInitialized) {
+            fieldIds?.firstOrNull()?.let { id ->
+                viewModel.initialize(id)
+            }
         }
 
         val brapiDisplayName = prefs.getString(PreferenceKeys.BRAPI_DISPLAY_NAME, "BrAPI") ?: "BrAPI"

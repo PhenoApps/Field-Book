@@ -423,7 +423,6 @@ public class ConfigActivity extends ThemedActivity {
 
                     getSupportFragmentManager().beginTransaction()
                             .add(importDatabaseFragment, "com.fieldbook.tracker.fragments.ImportDBFragment")
-                            .addToBackStack(null)
                             .commit();
 
                     preferences.edit()

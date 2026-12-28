@@ -187,7 +187,6 @@ public class StoragePreferencesFragment extends PreferenceFragmentCompat impleme
 
         getChildFragmentManager().beginTransaction()
                 .add(importDatabaseFragment, "com.fieldbook.tracker.fragments.ImportDatabaseFragment")
-                .addToBackStack(null)
                 .commit();
     }
 
@@ -216,7 +215,6 @@ public class StoragePreferencesFragment extends PreferenceFragmentCompat impleme
 
                         getChildFragmentManager().beginTransaction()
                                 .add(exportDatabaseFragment, "com.fieldbook.tracker.fragments.ExportDatabaseFragment")
-                                .addToBackStack(null)
                                 .commit();
                     } else {
 
