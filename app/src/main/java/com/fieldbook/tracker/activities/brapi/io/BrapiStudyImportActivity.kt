@@ -376,20 +376,25 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
             //spec puts the treatment type in factor and its level in modality,
             //some servers (e.g. DeltaBreed) only send the level in factor
-            unit.treatments?.forEach { treatment ->
-                try {
-                    val factor = treatment.factor?.takeIf { it.isNotBlank() }
-                    val modality = treatment.modality?.takeIf { it.isNotBlank() }
-                    val (key, value) = when {
-                        factor != null && modality != null -> factor to modality
-                        else -> "Treatment" to (factor ?: modality)
-                    }
-                    if (value != null) {
-                        attributes[key] = attributes[key]?.let { "$it; $value" } ?: value
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed loading treatment $treatment", e)
-                }
+            val treatments = linkedMapOf<String, LinkedHashSet<String>>()
+            unit.treatments?.filterNotNull()?.forEach { treatment ->
+                val factor = treatment.factor?.trim()?.takeIf { it.isNotEmpty() }
+                val modality = treatment.modality?.trim()?.takeIf { it.isNotEmpty() }
+                val value = modality ?: factor ?: return@forEach
+
+                //factor is free text that becomes a column name: strip characters that break the
+                //dynamic queries, and commas since sort columns are saved comma-separated
+                val name = if (factor != null && modality != null) {
+                    DataHelper.replaceSpecialChars(factor).replace(Regex("[,\\s]+"), " ").trim()
+                        .takeUnless { it.equals("Treatment", ignoreCase = true) } ?: ""
+                } else ""
+
+                //the prefix keeps factors from colliding with other attributes, e.g. Block or id
+                treatments.getOrPut("Treatment $name".trim()) { linkedSetOf() }.add(value)
+            }
+
+            treatments.forEach { (key, values) ->
+                attributes[key] = (listOfNotNull(attributes[key]) + values).distinct().joinToString("; ")
             }
 
             val position = unit.observationUnitPosition
@@ -723,13 +728,17 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
                     details.values = mutableListOf()
                     details.values.addAll(unitAttributes)
 
+                    //the sort list combines attributes from all selected studies,
+                    //sorting by one this study doesn't have would break its queries
+                    val studySortId = if (sortId in attributes) sortId else ""
+
                     //primary/secondary no longer required
                     brapiService.saveStudyDetails(
                         details,
                         level,
                         "",
                         "",
-                        sortId,
+                        studySortId,
                     )
                 }
         }
