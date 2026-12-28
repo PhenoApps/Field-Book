@@ -897,7 +897,11 @@ class BrapiSyncViewModel @Inject constructor(
                 val localObservation = choice.localObservation
                 localObservation.value = choice.preservedLocalValue
                 localObservation.dbId = choice.serverObservation.dbId
-                localObservation.lastSyncedTime = engine.matchedSyncTime(localObservation, choice.serverObservation)
+                localObservation.lastSyncedTime = engine.matchedSyncTime(
+                    localObservation,
+                    choice.serverObservation,
+                    choice.sameValue
+                )
                 updatesToPersist.add(localObservation)
             } else {
                 resyncAdoptServerKeys.remove(key)
@@ -979,9 +983,6 @@ class BrapiSyncViewModel @Inject constructor(
                     )
                 }
 
-                //cause is non null when the flow failed or was cancelled, nothing reached the server
-                if (cause == null) markStudySynced()
-
                 Log.d(TAG, "Upload flow completed. Cause: ${cause?.message}")
             }
             .catch { cause ->
@@ -1020,6 +1021,10 @@ class BrapiSyncViewModel @Inject constructor(
                     }
 
                     is UploadProgressUpdate.Completed -> {
+
+                        // failed chunks still end in Completed, only count data the server took
+                        if (upload.new + upload.edited > 0) markStudySynced()
+
                         _uiState.update {
                             it.copy(
                                 uploadInserts = it.uploadInserts + upload.new,

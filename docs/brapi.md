@@ -140,9 +140,10 @@ There are two kinds:
 
 - Conflicts, observations changed on both the device and the server since the last sync.
 Press **Resolve Conflicts** to choose which values to keep.
-- New observations that match values already on the server.
+- New observations that match observations already on the server.
 They were probably uploaded before without the device recording it, for example if the app closed during an upload.
 Press **Review Matches** to link them to the server copies, or to upload them again as separate observations.
+If a value was edited after that upload, linking it replaces the server value in the next upload.
 
 Choosing to keep a local value, or to upload a match again, is remembered until the observation is uploaded, so it is not asked again.
 A kept local value is asked about again if the server copy changes once more.

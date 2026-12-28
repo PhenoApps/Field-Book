@@ -123,7 +123,10 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
     private val brapiSyncIntentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        // onResume reloads the card, the sync screen has already cleared the automatic sync's note
+        // An automatic sync still running when the sync screen opened leaves its note after the
+        // screen cleared the last one, though the screen has listed the same items. onResume
+        // reloads the card.
+        fieldId?.let { autoSyncManager.clearStatus(it) }
     }
 
     // Started from the sync card when the last automatic sync was rejected for authorization.
@@ -346,10 +349,10 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
 
             // Counted alongside the Insights totals, it reads the same observations the sync screen does.
             // A failed count only leaves the card without it, it must not cancel the whole load.
-            val unsyncedDeferred = if (canShowSyncStatus(field, context)) {
+            val localStatusDeferred = if (canShowSyncStatus(field, context)) {
                 async(Dispatchers.IO) {
                     try {
-                        syncEngine.countUnsynced(id)
+                        syncEngine.loadLocalStatus(id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -369,8 +372,24 @@ class FieldDetailFragment : Fragment(), FieldSyncController {
             insightsSummaryTextView.text =
                 getString(R.string.field_data_summary, insightObservations, insightTraits)
 
-            unsyncedCounts = unsyncedDeferred?.await()
+            val localStatus = localStatusDeferred?.await()
+            unsyncedCounts = localStatus?.unsyncedCounts(syncEngine.knownUploadSupport())
             renderSyncStatus()
+
+            // What the server accepts can take until the request times out on a weak connection, so
+            // the count is already shown, and split once the server has answered.
+            if (localStatus != null && unsyncedCounts?.sendable != 0) {
+                val support = try {
+                    withContext(Dispatchers.IO) { syncEngine.uploadSupport() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FieldDetailFragment", "Failed to check which uploads the server accepts", e)
+                    return@launch
+                }
+                unsyncedCounts = localStatus.unsyncedCounts(support)
+                renderSyncStatus()
+            }
         }
     }
 

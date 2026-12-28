@@ -268,7 +268,7 @@
 
     <string name="brapi_resync_choice_required">Re-sync found existing server observations without local BrAPI IDs. Choose how to handle them before uploading.</string>
     <string name="brapi_resync_dialog_title">Re-sync Match Found</string>
-    <string name="brapi_resync_dialog_message">%1$d new observation(s) match values already stored on the server. They were probably uploaded before without this device recording it, for example if the app closed during an upload. Update Existing links them to the server copies, Upload as New sends them again as separate observations.</string>
+    <string name="brapi_resync_dialog_message">%1$d new observation(s) match observations already on the server. They were probably uploaded before without this device recording it, for example if the app closed during an upload. Update Existing links them to the server copies, and a value edited since then replaces the server value in the next upload. Upload as New sends them again as separate observations.</string>
     <string name="brapi_resync_dialog_values">Local: %1$s | Server: %2$s</string>
     <string name="brapi_resync_update_existing">Update Existing</string>
     <string name="brapi_resync_upload_new">Upload as New</string>
@@ -2046,8 +2046,8 @@
         <item quantity="other">%d observations were changed on the server since the last sync and also edited on this device. Choose which values to keep before uploading.</item>
     </plurals>
     <plurals name="brapi_review_resync_message">
-        <item quantity="one">%d new observation matches a value already on the server. It may have been uploaded before without this device recording it, for example if the app closed during an upload. Link it to the server copy or upload it again.</item>
-        <item quantity="other">%d new observations match values already on the server. They may have been uploaded before without this device recording it, for example if the app closed during an upload. Link them to the server copies or upload them again.</item>
+        <item quantity="one">%d new observation matches an observation already on the server. It may have been uploaded before without this device recording it, for example if the app closed during an upload. Link it to the server copy or upload it again.</item>
+        <item quantity="other">%d new observations match observations already on the server. They may have been uploaded before without this device recording it, for example if the app closed during an upload. Link them to the server copies or upload them again.</item>
     </plurals>
     <string name="brapi_review_resync_button">Review Matches</string>
     <plurals name="brapi_review_held_back">

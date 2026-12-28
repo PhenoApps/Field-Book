@@ -193,6 +193,13 @@ class BrapiSyncEngine @Inject constructor(
         return support
     }
 
+    /**
+     * What [uploadSupport] last found for the server without asking it, everything until it has
+     * been asked.
+     */
+    fun knownUploadSupport(): UploadSupport =
+        BrAPIService.getHostUrl(context)?.let { uploadSupportByHost[it] } ?: UploadSupport()
+
     // null when serverinfo could not be read
     private suspend fun fetchServerCalls(brAPIService: BrAPIServiceV2): List<BrAPIServerCallInfo>? =
         withTimeoutOrNull(TimeUnit.SECONDS.toMillis(BrAPIService.getTimeoutValue(context).toLong())) {
@@ -221,7 +228,9 @@ class BrapiSyncEngine @Inject constructor(
         val key: String,
         val localObservation: Observation,
         val serverObservation: Observation,
-        val preservedLocalValue: String
+        val preservedLocalValue: String,
+        // false when the value was edited here after the upload that was never recorded
+        val sameValue: Boolean
     )
 
     data class PreUploadResyncResult(
@@ -351,14 +360,10 @@ class BrapiSyncEngine @Inject constructor(
      * Observations, including images, not on the server yet. Uses the same categories as the
      * sync screen so the two counts always agree.
      *
-     * @param support what the server accepts, asked for when not given, see [uploadSupport]
+     * @param support what the server accepts, see [uploadSupport]
      */
-    suspend fun countUnsynced(studyId: Int, support: UploadSupport? = null): UnsyncedCounts {
-
-        val local = loadLocalStatus(studyId)
-
-        return local.unsyncedCounts(support ?: uploadSupport())
-    }
+    fun countUnsynced(studyId: Int, support: UploadSupport): UnsyncedCounts =
+        loadLocalStatus(studyId).unsyncedCounts(support)
 
     /**
      * Records that the study exchanged data with the server, this is what the field detail
@@ -408,7 +413,7 @@ class BrapiSyncEngine @Inject constructor(
      * - Blank server values not on this device are skipped, there is nothing to show for them.
      * - Copies of observations this device still lists as new are skipped, the upload that sent them
      *   was never recorded here. [matchResyncCandidates] asks the user about them, and saving them
-     *   would show the same observation twice.
+     *   would show the same observation twice, or an old value over one edited here since.
      *
      * @return inserts: server observations not on this device
      *         updates: server values to write over unedited local observations
@@ -462,9 +467,8 @@ class BrapiSyncEngine @Inject constructor(
 
                 brapiObs.value.isNullOrBlank() -> Unit
 
-                newByFieldBookId[brapiObs.fieldBookDbId]?.let { local ->
-                    isUploadedCopy(local, brapiObs, localDeviceId) && !valuesDiffer(local, brapiObs, traitsById)
-                } == true -> Unit
+                newByFieldBookId[brapiObs.fieldBookDbId]
+                    ?.let { isUploadedCopy(it, brapiObs, localDeviceId) } == true -> Unit
 
                 //purely new download
                 else -> insertObservations.add(brapiObs)
@@ -633,7 +637,7 @@ class BrapiSyncEngine @Inject constructor(
      * check needs no request of its own.
      *
      * Matches that already carry a BrAPI id are linked here, matches without one are returned for
-     * the user to choose. For observations without a BrAPI id, new ones, nothing is written.
+     * the user to choose, including those whose value was edited since. For observations without a BrAPI id, new ones, nothing is written.
      *
      * @param allCandidateObservations the study's observations on the server
      * @param adoptServerKeys choice keys the user chose to link to the existing server observation
@@ -662,6 +666,7 @@ class BrapiSyncEngine @Inject constructor(
             if (matchIndex >= 0) {
                 val matchedServerObservation = remainingCandidates.removeAt(matchIndex)
                 val choiceKey = buildResyncChoiceKey(localObservation, matchedServerObservation)
+                val sameValue = hasSameValue(localObservation, matchedServerObservation)
 
                 if (localObservation.dbId.isNullOrEmpty() && !adoptServerKeys.contains(
                         choiceKey
@@ -675,7 +680,8 @@ class BrapiSyncEngine @Inject constructor(
                             key = choiceKey,
                             localObservation = localObservation,
                             serverObservation = matchedServerObservation,
-                            preservedLocalValue = preservedValue
+                            preservedLocalValue = preservedValue,
+                            sameValue = sameValue
                         )
                     )
                     return@forEach
@@ -696,7 +702,7 @@ class BrapiSyncEngine @Inject constructor(
                 }
 
                 localObservation.dbId = matchedServerObservation.dbId
-                localObservation.lastSyncedTime = matchedSyncTime(localObservation, matchedServerObservation)
+                localObservation.lastSyncedTime = matchedSyncTime(localObservation, matchedServerObservation, sameValue)
                 dataHelper.markObservationsSynced(listOf(localObservation))
                 adoptServerKeys.remove(choiceKey)
                 uploadAsNewKeys.remove(choiceKey)
@@ -739,7 +745,7 @@ class BrapiSyncEngine @Inject constructor(
      * @param onServerCheck called only when the server has to be asked, the last automatic
      * sync's result is reused otherwise
      * @return conflicts: observations changed on this device and on the server since the last sync
-     *         resyncChoices: new observations whose values already appear on the server
+     *         resyncChoices: new observations that already appear on the server
      */
     suspend fun checkForReview(
         brAPIService: BrAPIService,
@@ -789,18 +795,17 @@ class BrapiSyncEngine @Inject constructor(
         serverObservation: Observation,
         localDeviceId: String
     ): Boolean {
-        val localValue = localObservation.value?.trim().orEmpty()
-        val serverValue = serverObservation.value?.trim().orEmpty()
-
-        if (localValue != serverValue) return false
-
         val localDbId = localObservation.dbId
         if (!localDbId.isNullOrEmpty()) {
-            return localDbId == serverObservation.dbId
+            return localDbId == serverObservation.dbId && hasSameValue(localObservation, serverObservation)
         }
 
         return isUploadedCopy(localObservation, serverObservation, localDeviceId)
     }
+
+    // both in their BrAPI representation, see prepareForUpload
+    private fun hasSameValue(local: Observation, server: Observation): Boolean =
+        local.value?.trim().orEmpty() == server.value?.trim().orEmpty()
 
     /**
      * Whether this device uploaded the server observation from the local one, values aside. The
@@ -819,14 +824,28 @@ class BrapiSyncEngine @Inject constructor(
                 && localObservation.internalVariableDbId == serverObservation.variableDbId
 
     /**
-     * The sync time for a local observation linked to a server copy with the same value: the later
-     * of the two observation times. The server's alone can be older than a local edit back to the
-     * same value, which would leave the observation counted as edited forever.
+     * The sync time for a local observation linked to its server copy.
+     *
+     * With the same value it is synced, so the later of the two observation times. The server's
+     * alone can be older than a local edit back to the same value, which would leave the
+     * observation counted as edited forever.
+     *
+     * With different values the local one is an edit still to upload, so a time before that edit. A
+     * server copy recorded later than this time is a conflict, see [resolveObservationStatus].
      */
-    fun matchedSyncTime(local: Observation, server: Observation): OffsetDateTime {
-        val serverTime = server.timestamp ?: return OffsetDateTime.now()
-        val localTime = local.timestamp ?: return serverTime
-        return maxOf(serverTime, localTime)
+    fun matchedSyncTime(local: Observation, server: Observation, sameValue: Boolean): OffsetDateTime {
+
+        val serverTime = server.timestamp
+        val localTime = local.timestamp
+
+        if (!sameValue && localTime != null) {
+            val beforeEdit = localTime.minusNanos(TimeUnit.MILLISECONDS.toNanos(1))
+            return if (serverTime == null) beforeEdit else minOf(serverTime, beforeEdit)
+        }
+
+        if (serverTime == null) return OffsetDateTime.now()
+
+        return if (localTime == null) serverTime else maxOf(serverTime, localTime)
     }
 
     private fun buildResyncChoiceKey(
@@ -1347,7 +1366,7 @@ class BrapiSyncEngine @Inject constructor(
 
             // What is left for the user, found from this sync's download rather than asking the
             // server again: the conflicts held back, and new observations still not uploaded
-            // whose values are already on the server. Read after this sync's own writes, a fresh
+            // that are already on the server. Read after this sync's own writes, a fresh
             // copy, the upload converted the values of the copies it sent.
             val remaining = loadLocalStatus(studyId)
             val resyncChoices = matchResyncCandidates(

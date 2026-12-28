@@ -32,6 +32,7 @@ import com.fieldbook.tracker.activities.FieldEditorActivity
 import com.fieldbook.tracker.objects.FieldObject
 import com.fieldbook.tracker.preferences.PreferenceKeys
 import com.fieldbook.tracker.utilities.Utils
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +53,10 @@ import javax.inject.Singleton
 class BrapiReconnectNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: SharedPreferences,
-    private val autoSyncManager: BrapiAutoSyncManager,
-    private val engine: BrapiSyncEngine
+    // Lazy, this is created as the app starts and these open the database. Only a reminder check
+    // needs them.
+    private val autoSyncManager: Lazy<BrapiAutoSyncManager>,
+    private val engine: Lazy<BrapiSyncEngine>
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
 
     companion object {
@@ -228,9 +231,9 @@ class BrapiReconnectNotifier @Inject constructor(
         // Only what the server accepts, a reminder about data it never will is no use. Every field
         // belongs to the same server, so it is asked once.
         val counts = try {
-            val support = engine.uploadSupport()
-            autoSyncManager.eligibleFields().map { field ->
-                field to engine.countUnsynced(field.studyId, support).sendable
+            val support = engine.get().uploadSupport()
+            autoSyncManager.get().eligibleFields().map { field ->
+                field to engine.get().countUnsynced(field.studyId, support).sendable
             }
         } catch (e: CancellationException) {
             throw e
