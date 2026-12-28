@@ -19,6 +19,7 @@ import com.fieldbook.tracker.traits.formats.parameters.MinimumParameter
 import com.fieldbook.tracker.traits.formats.parameters.AttachMediaParameter
 import com.fieldbook.tracker.traits.formats.parameters.AutoAdvanceDigitsParameter
 import com.fieldbook.tracker.traits.formats.parameters.NameParameter
+import com.fieldbook.tracker.traits.formats.parameters.OutlierDetectionParameter
 import com.fieldbook.tracker.traits.formats.parameters.RepeatedMeasureParameter
 import com.fieldbook.tracker.traits.formats.parameters.ResourceFileParameter
 import com.fieldbook.tracker.traits.formats.parameters.UnitParameter
@@ -41,6 +42,7 @@ open class NumericFormat(
             DecimalPlacesParameter(),
             MathSymbolsParameter(),
             InvalidValueParameter(),
+            OutlierDetectionParameter(),
             AutoAdvanceDigitsParameter(),
             DetailsParameter(),
             UnitParameter(),

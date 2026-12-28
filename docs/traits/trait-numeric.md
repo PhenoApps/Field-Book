@@ -17,6 +17,9 @@ The numeric trait format is used for quantitative traits like height.
 Decimal points and mathematical symbols are not counted toward this number.
 Leave it blank to disable auto advance.
 - `Allow Invalid Value` will prompt users with an option to save data that violate any set restrictions when collecting data.
+- `Outlier Detection` will prompt users to confirm a value that is unusual compared to the other observations of the trait in the field.
+Checking starts once five other entries have values.
+Only extreme values are flagged at first, and the check becomes stricter as more data is collected.
 - `Details` text is displayed under the trait name on the Collect screen.
 - `Unit` text can be set to denote the unit for the observation.
 - `Repeated Measures` toggles repeated measure for the trait.

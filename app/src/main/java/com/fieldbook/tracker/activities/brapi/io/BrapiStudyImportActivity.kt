@@ -33,6 +33,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.tabs.TabLayout
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -193,6 +194,10 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
                 fetchObservationLevels(programDbId).join()
 
+            } catch (e: CancellationException) {
+
+                throw e // activity scope was cancelled (e.g. onDestroy), not an error
+
             } catch (e: Exception) {
 
                 e.printStackTrace()
@@ -346,6 +351,20 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         }
     }
 
+    /**
+     * Names from the server are free text that become column names: strip the characters that break
+     * the dynamic queries, and commas since sort columns are saved comma-separated.
+     * The result is empty if nothing usable is left.
+     */
+    private fun toAttributeName(name: String) =
+        DataHelper.replaceSpecialChars(name).replace(Regex("[,\\s]+"), " ").trim()
+
+    /**
+     * File imports reject protected names, e.g. id, but users can't edit the server's data so they are renamed here.
+     */
+    private fun renameIfProtected(name: String) =
+        if (DataHelper.isProtectedColumnName(name)) "BrAPI $name" else name
+
     private fun getAttributes(studyDbId: String): Map<String, Map<String, String>> {
 
         val unitAttributes = hashMapOf<String, Map<String, String>>()
@@ -365,24 +384,46 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
             unit.additionalInfo?.entrySet()?.forEach { (key, value) ->
                 try {
-                    value?.takeIf { it.isJsonPrimitive || it.isJsonArray }
+                    val name = renameIfProtected(toAttributeName(key))
+                    value?.takeIf { name.isNotEmpty() && (it.isJsonPrimitive || it.isJsonArray) }
                         ?.asString
                         ?.takeIf { it.isNotEmpty() }
-                        ?.let { attributes[key] = it }
+                        ?.let { attributes[name] = it }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed loading additionalInfo $key, $value", e)
                 }
             }
 
+            //spec puts the treatment type in factor and its level in modality,
+            //some servers (e.g. DeltaBreed) only send the level in factor
+            val treatments = linkedMapOf<String, LinkedHashSet<String>>()
+            unit.treatments?.filterNotNull()?.forEach { treatment ->
+                val factor = treatment.factor?.trim()?.takeIf { it.isNotEmpty() }
+                val modality = treatment.modality?.trim()?.takeIf { it.isNotEmpty() }
+                val value = modality ?: factor ?: return@forEach
+
+                val name = if (factor != null && modality != null) {
+                    toAttributeName(factor).takeUnless { it.equals("Treatment", ignoreCase = true) } ?: ""
+                } else ""
+
+                //the prefix keeps factors from colliding with other attributes, e.g. Block or id
+                treatments.getOrPut("Treatment $name".trim()) { linkedSetOf() }.add(value)
+            }
+
+            treatments.forEach { (key, values) ->
+                attributes[key] = (listOfNotNull(attributes[key]) + values).distinct().joinToString("; ")
+            }
+
             val position = unit.observationUnitPosition
             if (position != null) {
                 position.observationLevelRelationships?.forEach { level ->
-                    if (level.levelName != null) {
-                        attributes[level.levelName.replaceFirstChar {
+                    val name = level.levelName?.let { toAttributeName(it) }
+                    if (!name.isNullOrEmpty()) {
+                        attributes[renameIfProtected(name.replaceFirstChar {
                             if (it.isLowerCase()) it.titlecase(
                                 Locale.getDefault()
                             ) else it.toString()
-                        }] = level.levelCode
+                        })] = level.levelCode
                     }
                 }
 
@@ -610,9 +651,20 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
                         studies.firstOrNull { it.studyDbId == id }?.let {
 
-                            saveStudy(it, level, sortOrder)
+                            if (saveStudy(it, level, sortOrder)) {
 
-                            successfullyImportedStudies.add(id) // track the successfully imported fields
+                                successfullyImportedStudies.add(id) // track the successfully imported fields
+
+                            } else {
+
+                                Log.e(TAG, "Study $id was not saved")
+
+                                runOnUiThread {
+
+                                    Toast.makeText(this@BrapiStudyImportActivity, getString(R.string.failed_to_save_study), Toast.LENGTH_SHORT).show()
+
+                                }
+                            }
 
                         }
 
@@ -645,11 +697,11 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         study: BrAPIStudy,
         level: BrapiObservationLevel,
         sortId: String
-    ) {
+    ): Boolean {
 
         var maxVariableIndex = db.maxPositionFromTraits + 1
 
-        attributesTable?.get(study.studyDbId)?.let { studyAttributes ->
+        return attributesTable?.get(study.studyDbId)?.let { studyAttributes ->
 
             observationUnits[study.studyDbId]?.filter {
                 it.observationUnitPosition.observationLevel.levelName.equals(level.observationLevelName, ignoreCase = true)
@@ -705,16 +757,21 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
                     details.values = mutableListOf()
                     details.values.addAll(unitAttributes)
 
+                    //the sort list combines attributes from all selected studies,
+                    //sorting by one this study doesn't have would break its queries
+                    val studySortId = if (sortId in attributes) sortId else ""
+
                     //primary/secondary no longer required
+                    // status is false when the field isn't created (e.g. no plots, duplicate name)
                     brapiService.saveStudyDetails(
                         details,
                         level,
                         "",
                         "",
-                        sortId,
-                    )
+                        studySortId,
+                    )?.status == true
                 }
-        }
+        } ?: false
     }
 
     private suspend fun fetchObservationLevels(programDbId: String) = coroutineScope {
