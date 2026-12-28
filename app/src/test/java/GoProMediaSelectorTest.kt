@@ -290,6 +290,60 @@ class GoProMediaSelectorTest {
     }
 
     /**
+     * The camera's own button can be pressed again before the session looks at the card, and each
+     * of those photos needs an observation.
+     */
+    @Test
+    fun allNewReturnsEveryNewPhotoOldestFirst() {
+
+        val old = file("GOPR0001.JPG", created = 100)
+
+        val media = listOf(
+            file("GOPR0003.JPG", created = 300),
+            old,
+            file("GOPR0002.JPG", created = 200),
+            file("GX010004.MP4", created = 400)
+        )
+
+        assertEquals(
+            listOf("100GOPRO/GOPR0002.JPG", "100GOPRO/GOPR0003.JPG"),
+            GoProMediaSelector.allNew(media, urls(old), video = false).map { it.path() }
+        )
+    }
+
+    @Test
+    fun allNewReturnsEachNewRecordingOnceByItsFirstChapter() {
+
+        val old = file("GX010001.MP4", created = 100)
+
+        val media = listOf(
+            old,
+            file("GX010002.MP4", created = 200),
+            file("GX020002.MP4", created = 300),
+            file("GX010003.MP4", created = 400),
+            file("GOPR0004.JPG", created = 500)
+        )
+
+        assertEquals(
+            listOf("100GOPRO/GX010002.MP4", "100GOPRO/GX010003.MP4"),
+            GoProMediaSelector.allNew(media, urls(old), video = true).map { it.path() }
+        )
+    }
+
+    @Test
+    fun allNewIsEmptyWhenEverythingWasListed() {
+
+        val photo = file("GOPR0001.JPG", created = 100)
+        val video = file("GX010002.MP4", created = 200)
+
+        val media = listOf(photo, video)
+
+        assertEquals(emptyList<GoProImage>(), GoProMediaSelector.allNew(media, urls(photo, video), video = false))
+
+        assertEquals(emptyList<GoProImage>(), GoProMediaSelector.allNew(media, urls(photo, video), video = true))
+    }
+
+    /**
      * Saved name region
      */
     @Test

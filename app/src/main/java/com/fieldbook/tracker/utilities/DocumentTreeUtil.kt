@@ -35,12 +35,25 @@ class DocumentTreeUtil: BaseDocumentTreeUtil() {
          */
         fun getFieldMediaDirectory(context: Context?, traitName: String): DocumentFile? {
 
+            if (context == null) return null
+
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val field = prefs.getString(GeneralKeys.FIELD_FILE, "") ?: ""
+
+            return getFieldMediaDirectory(context, field, traitName)
+        }
+
+        /**
+         * Gets a trait's media directory in the given field, for media that finishes saving after
+         * the user may have switched to another one.
+         * @param field: name of the field, as saved in [GeneralKeys.FIELD_FILE]
+         * @param traitName: trait name of the folder, also photos and audio
+         */
+        fun getFieldMediaDirectory(context: Context?, field: String, traitName: String): DocumentFile? {
+
             if (context != null) {
 
                 val sanitizedTraitName = FileUtil.sanitizeFileName(traitName)
-
-                val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-                val field = prefs.getString(GeneralKeys.FIELD_FILE, "") ?: ""
 
                 if (field.isNotBlank()) {
                     val plotDataDirName = context.getString(R.string.dir_plot_data)

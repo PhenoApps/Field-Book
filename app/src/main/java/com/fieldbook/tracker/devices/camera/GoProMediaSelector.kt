@@ -38,17 +38,34 @@ object GoProMediaSelector {
     }
 
     /**
+     * Returns everything made since the card was listed as [known], oldest first: each new photo, or
+     * the first chapter of each new recording. The camera's own button can be pressed several times
+     * before the session looks at the card again.
+     */
+    fun allNew(
+        media: List<GoProApi.GoProImage>,
+        known: Set<String>,
+        video: Boolean
+    ): List<GoProApi.GoProImage> {
+
+        val fresh = media.filter { it.url !in known }
+
+        if (!video) return photos(fresh).sortedWith(PHOTO_ORDER)
+
+        return chapters(fresh)
+            .sortedWith(CHAPTER_ORDER)
+            .distinctBy { it.file.fileDir to it.recording }
+            .mapNotNull { firstChapter(it, media) }
+    }
+
+    /**
      * Returns the most recently created photo. Only JPGs count: videos and RAW (.GPR) files share
      * the card, and video names outrank every photo by number, so one used to be picked as the
      * "new photo". The camera clock only has second resolution, so photos taken within the same
      * second fall back to the directory and the file number.
      */
     fun latestPhoto(media: List<GoProApi.GoProImage>): GoProApi.GoProImage? =
-        media
-            .filter { it.fileName.endsWith(".jpg", ignoreCase = true) }
-            .maxWithOrNull(
-                compareBy<GoProApi.GoProImage>({ it.created }, { it.fileDir }, { fileNumber(it.fileName) })
-            )
+        photos(media).maxWithOrNull(PHOTO_ORDER)
 
     /**
      * Returns the first chapter of the newest recording. The newest file found by time decides the
@@ -62,17 +79,31 @@ object GoProMediaSelector {
         chaptersFrom: List<GoProApi.GoProImage> = media
     ): GoProApi.GoProImage? {
 
-        val newest = chapters(media).maxWithOrNull(
-            compareBy<Chapter>({ it.file.created }, { it.recording }, { it.chapter })
-        ) ?: return null
+        val newest = chapters(media).maxWithOrNull(CHAPTER_ORDER) ?: return null
 
-        return chapters(chaptersFrom)
-            .filter { it.file.fileDir == newest.file.fileDir && it.recording == newest.recording }
-            .minByOrNull { it.chapter }
-            ?.file
+        return firstChapter(newest, chaptersFrom)
     }
 
     private data class Chapter(val file: GoProApi.GoProImage, val chapter: Int, val recording: Int)
+
+    private val PHOTO_ORDER =
+        compareBy<GoProApi.GoProImage>({ it.created }, { it.fileDir }, { fileNumber(it.fileName) })
+
+    private val CHAPTER_ORDER =
+        compareBy<Chapter>({ it.file.created }, { it.recording }, { it.chapter })
+
+    private fun photos(media: List<GoProApi.GoProImage>): List<GoProApi.GoProImage> =
+        media.filter { it.fileName.endsWith(".jpg", ignoreCase = true) }
+
+    /** First chapter in [media] of the recording [chapter] belongs to. */
+    private fun firstChapter(
+        chapter: Chapter,
+        media: List<GoProApi.GoProImage>
+    ): GoProApi.GoProImage? =
+        chapters(media)
+            .filter { it.file.fileDir == chapter.file.fileDir && it.recording == chapter.recording }
+            .minByOrNull { it.chapter }
+            ?.file
 
     private fun chapters(media: List<GoProApi.GoProImage>): List<Chapter> =
         media.mapNotNull { file ->

@@ -18,14 +18,13 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import com.fieldbook.tracker.R
-import com.fieldbook.tracker.database.internalTimeFormatter
 import com.fieldbook.tracker.devices.camera.GoProApi
 import com.fieldbook.tracker.preferences.GeneralKeys
-import com.fieldbook.tracker.utilities.FileUtil
 import com.fieldbook.tracker.views.GoProCameraSettingsView
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.threeten.bp.OffsetDateTime
+import kotlinx.coroutines.withContext
 import java.io.OutputStream
 
 @AndroidEntryPoint
@@ -113,6 +112,10 @@ class GoProTraitLayout :
             GoProApi.ConnectionState.STREAMING,
             GoProApi.ConnectionState.CAPTURING,
             GoProApi.ConnectionState.RECORDING -> {
+                //back while a recording is still being stopped, onExit released its ui
+                if (!traitChanged && api.state() == GoProApi.ConnectionState.RECORDING) {
+                    setRecordingUi(true)
+                }
                 bindExistingSession()
                 //cancels a park still waiting on a capture if the user came straight back
                 api.resume(currentTrait.captureVideo)
@@ -314,6 +317,8 @@ class GoProTraitLayout :
         connectBtn?.visibility = View.VISIBLE
         connectProgress?.visibility = View.GONE
         shutterButton?.visibility = View.GONE
+        //a capture cut off by the disconnect never reports that it finished
+        shutterButton?.isEnabled = true
         settingsButton?.visibility = View.GONE
         styledPlayerView?.visibility = View.GONE
         previewCardView?.visibility = View.GONE
@@ -388,12 +393,13 @@ class GoProTraitLayout :
         //capture callbacks can land after onExit, when the button belongs to another trait
         if (!watchingPreview) return
 
-        val stop = currentTrait.captureVideo && recordingUi
+        //shown on a photo trait too when the recording of the video trait just left would not stop
+        val stop = recordingUi
 
         shutterButton?.setImageResource(
             when {
-                !currentTrait.captureVideo -> R.drawable.camera_24px
                 stop -> R.drawable.ic_media_stop
+                !currentTrait.captureVideo -> R.drawable.camera_24px
                 else -> R.drawable.ic_media_record
             }
         )
@@ -421,15 +427,28 @@ class GoProTraitLayout :
 
     private fun getImageRequestData(): GoProApi.ImageRequestData {
 
-        val studyId = prefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0).toString()
-        val timestamp = FileUtil.sanitizeFileName(OffsetDateTime.now().format(internalTimeFormatter))
-
         return GoProApi.ImageRequestData(
-            studyId,
-            currentRange,
-            currentTrait,
-            timestamp
+            studyId = prefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0).toString(),
+            fieldName = prefs.getString(GeneralKeys.FIELD_FILE, "") ?: "",
+            range = currentRange,
+            trait = currentTrait,
+            time = GoProApi.captureTime()
         )
+    }
+
+    /**
+     * Adds the location to [getImageRequestData]. Looked up when the shutter is pressed because it
+     * can depend on the plot on screen. Kept out of loadLayout, where it would slow down every move
+     * between plots. Call on the main thread, location updates need its looper.
+     */
+    private fun getCaptureData(): GoProApi.ImageRequestData =
+        getImageRequestData().copy(location = currentLocation())
+
+    private fun currentLocation(): String = try {
+        collectActivity.locationByPreferences ?: ""
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to get location", e)
+        ""
     }
 
     private fun bindShutterAndSettings() {
@@ -440,14 +459,14 @@ class GoProTraitLayout :
 
             when {
 
-                !currentTrait.captureVideo -> {
-                    controller.getSoundHelper().playShutter()
-                    api.capture(getImageRequestData(), currentTrait.saveImage)
-                }
-
                 api.state() == GoProApi.ConnectionState.RECORDING -> api.stopRecording()
 
-                else -> api.startRecording(getImageRequestData())
+                !currentTrait.captureVideo -> {
+                    controller.getSoundHelper().playShutter()
+                    api.capture(getCaptureData(), currentTrait.saveImage)
+                }
+
+                else -> api.startRecording(getCaptureData())
             }
         }
 
@@ -654,6 +673,12 @@ class GoProTraitLayout :
         }
     }
 
+    override suspend fun onCameraCapture(
+        entry: GoProApi.ImageRequestData
+    ): GoProApi.ImageRequestData = withContext(Dispatchers.Main) {
+        entry.copy(time = GoProApi.captureTime(), location = currentLocation())
+    }
+
     /**
      * Hands the api a destination to stream the photo into. Called off the main thread.
      */
@@ -663,7 +688,7 @@ class GoProTraitLayout :
     ): GoProApi.ImageSink? {
 
         val file: DocumentFile =
-            createStreamedFile(data.range, data.trait, data.time) ?: return null
+            createStreamedFile(data.fieldName, data.range, data.trait, data.time) ?: return null
 
         return object : GoProApi.ImageSink {
 
@@ -671,7 +696,9 @@ class GoProTraitLayout :
                 this@GoProTraitLayout.openStreamedFile(file)
 
             override fun commit(bytesWritten: Long) {
-                this@GoProTraitLayout.commitStreamedFile(file, data.range, data.trait, data.time)
+                this@GoProTraitLayout.commitStreamedFile(
+                    file, data.studyId, data.range, data.trait, data.time, data.location
+                )
             }
 
             override fun discard() {
@@ -688,7 +715,9 @@ class GoProTraitLayout :
         data: GoProApi.ImageRequestData,
         model: GoProApi.GoProImage
     ) {
-        saveFileNameObservation(data.studyId, data.range, data.trait, model.observationName)
+        saveFileNameObservation(
+            data.studyId, data.range, data.trait, model.observationName, data.location
+        )
     }
 
     override fun onBusyStateChanged(isBusy: Int, isEncoding: Int) {

@@ -26,9 +26,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import com.fieldbook.tracker.R
+import com.fieldbook.tracker.database.internalTimeFormatter
 import com.fieldbook.tracker.interfaces.CollectController
 import com.fieldbook.tracker.objects.RangeObject
 import com.fieldbook.tracker.objects.TraitObject
+import com.fieldbook.tracker.utilities.FileUtil
 import com.fieldbook.tracker.utilities.WifiHelper
 import dagger.hilt.android.qualifiers.ActivityContext
 import kotlinx.coroutines.CancellationException
@@ -39,8 +41,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +64,7 @@ import org.phenoapps.fragments.gopro.GoProGatt
 import org.phenoapps.fragments.gopro.GoProGattInterface
 import org.phenoapps.interfaces.bridge.GattBridge
 import org.phenoapps.interfaces.gatt.GattCallbackInterface
+import org.threeten.bp.OffsetDateTime
 import java.io.IOException
 import java.io.OutputStream
 import java.net.URI
@@ -102,11 +108,17 @@ class GoProApi @Inject constructor(
             get() = cameraSerial?.let { "$it/$fileName" } ?: fileName
     }
 
+    /**
+     * What a capture is filed against, all of it taken when the shutter was pressed. A capture is
+     * saved seconds later, by which time the user can be on another plot, trait or field.
+     */
     data class ImageRequestData(
         val studyId: String,
+        val fieldName: String,
         val range: RangeObject,
         val trait: TraitObject,
-        val time: String
+        val time: String,
+        val location: String = ""
     )
 
     /**
@@ -157,6 +169,12 @@ class GoProApi @Inject constructor(
         fun onPreviewFrame(frame: Bitmap)
         fun onCaptureFinished()
         fun onCaptureFailed(@StringRes messageRes: Int)
+
+        /**
+         * A capture was made on the camera's own button. Returns [entry], which dates from when its
+         * plot was opened, with the time and location of the capture.
+         */
+        suspend fun onCameraCapture(entry: ImageRequestData): ImageRequestData
         fun onImageSinkRequested(data: ImageRequestData, model: GoProImage): ImageSink?
         fun onImageSaved(data: ImageRequestData, model: GoProImage)
         fun onImageNameReady(data: ImageRequestData, model: GoProImage)
@@ -229,6 +247,9 @@ class GoProApi @Inject constructor(
         private const val CAPTURE_BUSY_WINDOW_MS = 3000L
         private const val CAPTURE_POLL_INTERVAL_MS = 500L
 
+        //how long to wait before listing the card again when a finished capture is not on it yet
+        private const val MEDIA_RETRY_DELAY_MS = 1000L
+
         //idle cadence for detecting captures triggered by the camera's own shutter button
         private const val IDLE_POLL_INTERVAL_MS = 2000L
 
@@ -239,9 +260,12 @@ class GoProApi @Inject constructor(
         //how long to wait for the camera to report it is encoding once the shutter is pressed
         private const val RECORD_START_TIMEOUT_MS = 5000L
 
-        //budget for stopping a recording and saving its name before the session is parked or
-        //torn down
-        private const val RECORD_STOP_TIMEOUT_MS = 30000L
+        //budget for finishing a capture, or stopping a recording and saving its name, before the
+        //session is parked or torn down
+        private const val CAPTURE_SETTLE_TIMEOUT_MS = 30000L
+
+        //how long a teardown waits for the jobs that were setting the session up to end
+        private const val SESSION_JOBS_TIMEOUT_MS = 2000L
 
         //how long a parked session survives while the user is on other traits
         private const val PARK_TIMEOUT_MS = 5 * 60 * 1000L
@@ -257,6 +281,10 @@ class GoProApi @Inject constructor(
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
         )
+
+        /** Current time in the form used for file names and [ImageRequestData.time]. */
+        fun captureTime(): String =
+            FileUtil.sanitizeFileName(OffsetDateTime.now().format(internalTimeFormatter))
     }
 
     private val gatt by lazy {
@@ -278,6 +306,21 @@ class GoProApi @Inject constructor(
     private var httpClient: OkHttpClient? = OkHttpClient()
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Runs the work that brings a session up, and is replaced for every connection. [shutdown]
+     * cancels it, so a job still waiting on the camera when the user cancels cannot mark the closed
+     * session connected or fail the one started after it.
+     */
+    @Volatile
+    private var sessionScope = newSessionScope()
+
+    private fun newSessionScope() =
+        CoroutineScope(SupervisorJob(ioScope.coroutineContext.job) + Dispatchers.IO)
+
+    /** Set once a teardown begins: no new capture is taken and the preview is not brought back. */
+    @Volatile
+    private var closing = false
 
     private val playerListener: Player.Listener = object : Player.Listener {
 
@@ -424,13 +467,30 @@ class GoProApi @Inject constructor(
     @Volatile
     private var knownMedia: Set<String>? = null
 
+    /**
+     * True when the last capture ended without its file being found, so there may be a file on the
+     * card that belongs to an earlier plot. Until the card is accounted for again only the newest
+     * file is filed.
+     */
+    @Volatile
+    private var missedCapture = false
+
     /** Entry/trait to attach the next photo to, kept current as the user navigates plots. */
     var currentEntry: ImageRequestData? = null
 
-    /** Whether the session collects video rather than photos, fixed when it connects. */
+    /** Whether the session collects video rather than photos. */
     private var videoMode = false
 
-    /** Entry the running recording is filed against, null while nothing is recording. */
+    /**
+     * Mode of the trait on screen. [videoMode] follows it, except while a recording that would not
+     * stop still has to be finished, see [syncVideoMode].
+     */
+    private var requestedVideoMode = false
+
+    /**
+     * Entry the running recording is filed against, null while nothing is recording. Kept until the
+     * camera confirms it has stopped.
+     */
     private var recordingEntry: ImageRequestData? = null
 
     /** Serial of the connected camera, reported over BLE before the wifi credentials. */
@@ -534,6 +594,7 @@ class GoProApi @Inject constructor(
 
         this.callbacks = callbacks
         this.videoMode = videoMode
+        this.requestedVideoMode = videoMode
 
         ioScope.launch {
 
@@ -541,6 +602,10 @@ class GoProApi @Inject constructor(
             //otherwise its tail unbinds the network and resets the state of the session we are
             //about to start, and the reconnect silently fails.
             shutdownJob?.takeIf { it.isActive }?.join()
+
+            sessionScope.cancel()
+            sessionScope = newSessionScope()
+            closing = false
 
             //always start from a clean slate, a half open link is the usual reason a reconnect fails
             closeGatt()
@@ -581,7 +646,10 @@ class GoProApi @Inject constructor(
                 credentials.await()
             }
 
-            if (acquired == null && connectionState == ConnectionState.CONNECTING_BLE) {
+            //a later connect replaces the signal, and must not be failed by this one's timeout
+            if (acquired == null && credentialsSignal === credentials &&
+                connectionState == ConnectionState.CONNECTING_BLE
+            ) {
                 Log.e(TAG, "Timed out waiting for GoPro credentials")
                 closeGatt()
                 setState(ConnectionState.ERROR, R.string.gopro_error_ble_timeout)
@@ -674,14 +742,18 @@ class GoProApi @Inject constructor(
 
         if (connectionState == ConnectionState.DISCONNECTING) return@withContext
 
-        //A recording outlives the session on the camera, so it is stopped and its name saved
-        //while the link can still carry the commands. Skipped after a failure, when that link is
-        //already gone and the camera can only be stopped by hand.
-        if (videoMode && connectionState != ConnectionState.ERROR) {
-            withTimeoutOrNull(RECORD_STOP_TIMEOUT_MS) {
+        closing = true
 
-                //let a start or stop already in flight settle, cancelling it could leave the
-                //camera recording or lose the name of a finished recording
+        sessionScope.cancel()
+
+        //A capture is on the card before it is saved here, and a recording outlives the session on
+        //the camera, so both are finished while the link can still carry the commands. Skipped
+        //after a failure, when that link is already gone and the camera can only be stopped by hand.
+        if (connectionState != ConnectionState.ERROR) {
+            withTimeoutOrNull(CAPTURE_SETTLE_TIMEOUT_MS) {
+
+                //let a photo, start or stop already in flight settle, cancelling it could lose the
+                //observation or leave the camera recording
                 captureJob?.takeIf { it.isActive }?.join()
 
                 if (recordingEntry != null) {
@@ -725,6 +797,10 @@ class GoProApi @Inject constructor(
         closeGatt()
 
         closeAndEvictClientConnections(httpClient)
+
+        //their requests were just cancelled, so they end quickly
+        withTimeoutOrNull(SESSION_JOBS_TIMEOUT_MS) { sessionScope.coroutineContext.job.join() }
+
         httpClient = null
 
         controller.getWifiHelper().disconnect()
@@ -798,7 +874,7 @@ class GoProApi @Inject constructor(
                 //that return still leaves a live session.
                 if (recordingEntry != null) {
                     withContext(NonCancellable) {
-                        withTimeoutOrNull(RECORD_STOP_TIMEOUT_MS) {
+                        withTimeoutOrNull(CAPTURE_SETTLE_TIMEOUT_MS) {
                             finishRecording(resumePreview = true)
                         }
                     }
@@ -806,6 +882,13 @@ class GoProApi @Inject constructor(
 
                 //the user came back while the recording was saved, the session stays live
                 if (!isActive) return@launch
+
+                //the camera did not stop, a session cannot be parked over a running recording.
+                //Closing it asks the camera once more.
+                if (recordingEntry != null) {
+                    teardownAsync()
+                    return@launch
+                }
 
                 if (connectionState != ConnectionState.STREAMING) return@launch
 
@@ -896,10 +979,13 @@ class GoProApi @Inject constructor(
 
             //the camera may also have been switched by hand while parked, so always reload it
             this@GoProApi.videoMode = videoMode
+            requestedVideoMode = videoMode
             loadPresetGroup()
 
             //files made on the camera while parked have no plot to be filed against
             listKnownMedia()
+
+            ensureActive()
 
             setState(ConnectionState.CONNECTED)
 
@@ -918,35 +1004,45 @@ class GoProApi @Inject constructor(
         //a parked session is switched by resume, a closed one picks the mode up when it connects
         if (!connectionState.isActive || connectionState == ConnectionState.PARKED) return
 
+        requestedVideoMode = videoMode
+
         switchJob = ioScope.launch {
             captureMutex.withLock {
 
                 //not cancellable, as in park, so a teardown cannot lose the name
                 if (recordingEntry != null) {
                     withContext(NonCancellable) {
-                        withTimeoutOrNull(RECORD_STOP_TIMEOUT_MS) {
+                        withTimeoutOrNull(CAPTURE_SETTLE_TIMEOUT_MS) {
                             finishRecording(resumePreview = true)
                         }
                     }
                 }
 
-                if (this@GoProApi.videoMode != videoMode) {
+                syncVideoMode()
+            }
+        }
+    }
 
-                    Log.d(TAG, "Switching session to video mode $videoMode")
+    /**
+     * Puts the session in the mode of the trait on screen. Does nothing while a recording is still
+     * running, whoever ends it calls this again. Caller must hold [captureMutex].
+     */
+    private suspend fun syncVideoMode() {
 
-                    this@GoProApi.videoMode = videoMode
+        if (recordingEntry != null || videoMode == requestedVideoMode) return
 
-                    //before the network is bound, onNetworkBound loads the preset for the new mode.
-                    //The poller is held off because the mode change raises the busy flag.
-                    if (connectionState.hasPlayer) {
-                        pollPaused = true
-                        try {
-                            loadPresetGroup()
-                        } finally {
-                            pollPaused = false
-                        }
-                    }
-                }
+        videoMode = requestedVideoMode
+
+        Log.d(TAG, "Switching session to video mode $videoMode")
+
+        //before the network is bound, onNetworkBound loads the preset for the new mode.
+        //The poller is held off because the mode change raises the busy flag.
+        if (connectionState.hasPlayer) {
+            pollPaused = true
+            try {
+                loadPresetGroup()
+            } finally {
+                pollPaused = false
             }
         }
     }
@@ -955,10 +1051,12 @@ class GoProApi @Inject constructor(
      * Stream region
      */
     fun requestStartStream() {
-        ioScope.launch {
+        sessionScope.launch {
             try {
                 startStreamSuspend()
             } catch (e: Exception) {
+                //the session was closed underneath the request, there is no failure to report
+                ensureActive()
                 Log.e(TAG, "Failed to make network request to GoPro AP", e)
                 setState(ConnectionState.ERROR, R.string.gopro_error_stream_failed)
                 teardownAsync()
@@ -996,6 +1094,9 @@ class GoProApi @Inject constructor(
             throw IOException("Camera refused to start the preview stream")
         }
 
+        //the request cannot be interrupted, so the session may have been closed while it ran
+        currentCoroutineContext().ensureActive()
+
         startPreviewPipeline()
 
         callbacks?.onStreamRequested()
@@ -1027,7 +1128,7 @@ class GoProApi @Inject constructor(
 
         player?.stop()
 
-        ioScope.launch {
+        sessionScope.launch {
             startPreviewPipeline()
             //decoding in software takes longer to produce a first frame than remuxing
             armStreamWatchdog()
@@ -1209,7 +1310,7 @@ class GoProApi @Inject constructor(
      */
     fun capture(data: ImageRequestData, saveImage: Boolean) {
 
-        if (!connectionState.isActive) {
+        if (!connectionState.isActive || closing) {
             callbacks?.onCaptureFailed(R.string.gopro_error_not_connected)
             return
         }
@@ -1226,7 +1327,11 @@ class GoProApi @Inject constructor(
                 //the camera may have been switched to video by hand, where the shutter would start
                 //a recording that nothing stops
                 loadPresetGroup()
-                runCapture(data, saveImage, shutter = this@GoProApi::shutterOn)
+
+                //the session may have been closed while that request ran
+                ensureActive()
+
+                runCapture(data, saveImage, pressShutter = true)
             }
         }
     }
@@ -1241,7 +1346,8 @@ class GoProApi @Inject constructor(
 
         captureJob = ioScope.launch {
             captureMutex.withLock {
-                runCapture(data, saveImage, shutter = null)
+                val entry = callbacks?.onCameraCapture(data) ?: data
+                runCapture(entry, saveImage, pressShutter = false)
             }
         }
     }
@@ -1252,7 +1358,7 @@ class GoProApi @Inject constructor(
      */
     fun startRecording(data: ImageRequestData) {
 
-        if (!connectionState.isActive) {
+        if (!connectionState.isActive || closing) {
             callbacks?.onCaptureFailed(R.string.gopro_error_not_connected)
             return
         }
@@ -1329,8 +1435,12 @@ class GoProApi @Inject constructor(
         captureJob = ioScope.launch {
             captureMutex.withLock {
                 //the camera's own button may have ended it while this waited for the lock
-                if (recordingEntry == null) callbacks?.onCaptureFinished()
-                else finishRecording(resumePreview = true)
+                if (recordingEntry == null) {
+                    callbacks?.onCaptureFinished()
+                } else {
+                    finishRecording(resumePreview = true)
+                    syncVideoMode()
+                }
             }
         }
     }
@@ -1340,11 +1450,18 @@ class GoProApi @Inject constructor(
      * filed against the current entry, and the trait shows stop and blocks navigation until it
      * ends.
      */
-    private fun adoptCameraRecording() {
+    private suspend fun adoptCameraRecording() {
 
-        val entry = currentEntry ?: return
+        val current = currentEntry ?: return
 
         if (captureMutex.isLocked || recordingEntry != null) return
+
+        val entry = callbacks?.onCameraCapture(current) ?: current
+
+        //the record button may have been pressed or the trait left in the meantime
+        if (captureMutex.isLocked || recordingEntry != null ||
+            connectionState != ConnectionState.STREAMING
+        ) return
 
         Log.d(TAG, "Recording started on the camera for ${entry.range.uniqueId}")
 
@@ -1362,24 +1479,67 @@ class GoProApi @Inject constructor(
         if (captureMutex.isLocked) return
 
         captureJob = ioScope.launch {
-            captureMutex.withLock { finishRecording(resumePreview = true, pressShutter = false) }
+            captureMutex.withLock {
+                finishRecording(resumePreview = true, pressShutter = false)
+                syncVideoMode()
+            }
         }
     }
 
-    /** Caller must hold [captureMutex]. */
+    /**
+     * Stops the running recording and saves its name. If the camera does not confirm that it
+     * stopped, the recording keeps its entry and the session stays in
+     * [ConnectionState.RECORDING]: letting go of it here had the poller find the camera still
+     * recording and file the video against whichever plot was on screen by then.
+     *
+     * Caller must hold [captureMutex].
+     */
     private suspend fun finishRecording(resumePreview: Boolean, pressShutter: Boolean = true) {
 
         val entry = recordingEntry ?: return
+
+        if (pressShutter && !stopEncoding()) {
+
+            Log.e(TAG, "Camera did not confirm the recording stopped")
+
+            //the link may have dropped while waiting, which has already ended the session
+            if (connectionState == ConnectionState.RECORDING) {
+                //with a message this is always reported, so the trait applies its recording ui again
+                setState(ConnectionState.RECORDING, R.string.gopro_error_stop_unconfirmed)
+            }
+
+            callbacks?.onCaptureFinished()
+
+            return
+        }
 
         recordingEntry = null
 
         runCapture(
             entry,
             saveImage = false,
-            shutter = if (pressShutter) this::shutterOff else null,
+            pressShutter = false,
             resumePreview = resumePreview,
             reportFailures = true
         )
+    }
+
+    /** Asks the camera to stop recording and returns whether it did. */
+    private suspend fun stopEncoding(): Boolean {
+
+        pollPaused = true
+
+        return try {
+            shutterOff()
+            awaitCaptureIdle()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to stop recording", e)
+            false
+        } finally {
+            pollPaused = false
+        }
     }
 
     /**
@@ -1407,9 +1567,9 @@ class GoProApi @Inject constructor(
     }
 
     /**
-     * Presses [shutter], waits for the camera to finish writing and then saves the new file:
-     * shutter on takes a photo, shutter off ends a recording, and no shutter collects a capture
-     * already made on the camera.
+     * Saves the files a capture produced. With [pressShutter] a photo is taken first and the camera
+     * is given time to finish writing it, otherwise the capture was already made: a recording that
+     * has stopped, or anything taken on the camera's own button.
      *
      * @param resumePreview false while tearing down, when the preview is about to be released
      * @param reportFailures a harvest is speculative, so by default only a capture the user pressed
@@ -1418,9 +1578,9 @@ class GoProApi @Inject constructor(
     private suspend fun runCapture(
         data: ImageRequestData,
         saveImage: Boolean,
-        shutter: (() -> Unit)?,
+        pressShutter: Boolean,
         resumePreview: Boolean = true,
-        reportFailures: Boolean = shutter != null
+        reportFailures: Boolean = pressShutter
     ) {
 
         setState(ConnectionState.CAPTURING)
@@ -1434,44 +1594,58 @@ class GoProApi @Inject constructor(
             }
         }
 
+        var found = false
+
         try {
 
-            if (shutter != null) {
+            if (pressShutter) {
 
-                shutter()
+                val photosBefore = fetchBusyState()?.photoCount
 
-                if (!awaitCaptureIdle()) {
+                shutterOn()
+
+                if (!awaitCaptureIdle(photosBefore)) {
                     fail(R.string.gopro_error_capture_timeout)
                     return
                 }
             }
 
-            val media = queryMedia()
-
             val known = knownMedia
 
-            val latest = media?.let { GoProMediaSelector.newest(it, known.orEmpty(), videoMode) }
+            var media = queryMedia()
+            var produced = producedFiles(media)
+
+            if (produced.isEmpty() && reportFailures) {
+                //a capture was certainly made, its file may just not be listed yet
+                delay(MEDIA_RETRY_DELAY_MS)
+                media = queryMedia()
+                produced = producedFiles(media)
+            }
+
+            found = produced.isNotEmpty()
 
             //everything on the card has now been seen, so none of it can be filed by a later capture
             if (media != null) knownMedia = media.mapTo(HashSet()) { it.url }
 
             when {
-                latest == null -> {
+                produced.isEmpty() -> {
                     fail(if (videoMode) R.string.gopro_error_no_new_video else R.string.gopro_error_no_new_photo)
                 }
 
                 //a harvest is only a guess that something was captured, and with no earlier listing
                 //to compare against, the newest file may well be from another session
                 known == null && !reportFailures -> {
-                    Log.d(TAG, "No earlier media listing, not filing ${latest.fileName}")
+                    Log.d(TAG, "No earlier media listing, not filing ${produced.last().fileName}")
                 }
 
-                else -> {
+                else -> produced.forEachIndexed { index, file ->
                     //videos are never copied off the camera, only their name is kept
                     if (saveImage && !videoMode) {
-                        downloadImage(latest, data, fail)
+                        //the time names the copied file, so every file needs its own
+                        val entry = if (index == 0) data else data.copy(time = captureTime())
+                        downloadImage(file, entry, fail)
                     } else {
-                        callbacks?.onImageNameReady(data, latest)
+                        callbacks?.onImageNameReady(data, file)
                     }
                 }
             }
@@ -1482,8 +1656,9 @@ class GoProApi @Inject constructor(
             Log.e(TAG, "Capture failed", t)
             fail(R.string.gopro_error_capture_failed)
         } finally {
+            missedCapture = !found
             withContext(NonCancellable) {
-                if (resumePreview && connectionState == ConnectionState.CAPTURING) {
+                if (resumePreview && !closing && connectionState == ConnectionState.CAPTURING) {
                     if (restartPreview()) {
                         setState(ConnectionState.STREAMING)
                     } else {
@@ -1500,10 +1675,31 @@ class GoProApi @Inject constructor(
     }
 
     /**
-     * Polls the camera until it reports it has finished writing the photo. Returns false if it
-     * never settles within [CAPTURE_TIMEOUT_MS].
+     * Files in [media] that the current capture made. Every new file counts, since the camera's own
+     * button can be pressed more than once between polls, unless an earlier capture went missing.
      */
-    private suspend fun awaitCaptureIdle(): Boolean {
+    private fun producedFiles(media: List<GoProImage>?): List<GoProImage> {
+
+        if (media == null) return emptyList()
+
+        val known = knownMedia
+
+        return if (known != null && !missedCapture) {
+            GoProMediaSelector.allNew(media, known, videoMode)
+        } else {
+            listOfNotNull(GoProMediaSelector.newest(media, known.orEmpty(), videoMode))
+        }
+    }
+
+    /**
+     * Polls the camera until it reports it has finished writing the capture. Returns false if it
+     * never settles within [CAPTURE_TIMEOUT_MS].
+     *
+     * @param photosBefore photo count read before the shutter was pressed. A photo is often written
+     * between two polls without the busy flag ever being seen, and the count rising then ends the
+     * wait instead of [CAPTURE_BUSY_WINDOW_MS] running out.
+     */
+    private suspend fun awaitCaptureIdle(photosBefore: Int? = null): Boolean {
 
         val start = System.currentTimeMillis()
         var sawBusy = false
@@ -1516,9 +1712,14 @@ class GoProApi @Inject constructor(
 
                 callbacks?.onBusyStateChanged(state.busy, state.encoding)
 
+                val countRose = photosBefore != null && state.photoCount != null
+                        && state.photoCount > photosBefore
+
                 if (state.isBusy) {
                     sawBusy = true
-                } else if (sawBusy || System.currentTimeMillis() - start > CAPTURE_BUSY_WINDOW_MS) {
+                } else if (sawBusy || countRose ||
+                    System.currentTimeMillis() - start > CAPTURE_BUSY_WINDOW_MS
+                ) {
                     return true
                 }
             }
@@ -1723,6 +1924,8 @@ class GoProApi @Inject constructor(
             Log.w(TAG, "Unable to list the media already on the card", e)
             null
         }
+
+        missedCapture = false
     }
 
     /**
@@ -1851,8 +2054,7 @@ class GoProApi @Inject constructor(
         } catch (t: Throwable) {
             Log.e(TAG, "Image download failed", t)
             sink.discard()
-            //let the same file be retried on the next capture
-            knownMedia = knownMedia?.minus(model.url)
+            //stays known: the next capture can be on another plot and would file it there
             fail(R.string.gopro_error_download_failed)
         } finally {
             withContext(NonCancellable) { unquietLink() }
@@ -2020,7 +2222,7 @@ class GoProApi @Inject constructor(
 
         cameraNetwork = network
 
-        ioScope.launch {
+        sessionScope.launch {
             // Assign a fresh client bound to the network. Evict old connections first.
             closeAndEvictClientConnections(httpClient)
 
@@ -2045,6 +2247,9 @@ class GoProApi @Inject constructor(
             loadPresetGroup()
 
             listKnownMedia()
+
+            //neither request can be interrupted, so the session may have been closed while they ran
+            ensureActive()
 
             setState(ConnectionState.CONNECTED)
 

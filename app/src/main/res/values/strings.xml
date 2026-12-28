@@ -755,6 +755,7 @@
     <string name="gopro_error_record_failed">The GoPro did not start recording.</string>
     <string name="gopro_error_no_new_video">The GoPro did not produce a new video.</string>
     <string name="gopro_error_record_busy">Still finishing the previous recording.</string>
+    <string name="gopro_error_stop_unconfirmed">The GoPro did not confirm that it stopped recording. Press stop again, or stop it on the camera.</string>
     <string name="gopro_video_notice_title">GoPro video</string>
     <string name="gopro_video_notice_message">Videos stay on the GoPro memory card and are not copied to Field Book. Field Book saves the name of each video file as the observation.</string>
     <string name="capture_mode_locked_title">Capture mode locked</string>
@@ -842,6 +843,7 @@
     <!--- Save failure -->
     <string name="dialog_save_failed_title">Couldn\'t save this value</string>
     <string name="dialog_save_failed_message">Nothing was recorded for entry %1$s. The value is still on screen but it is not in the database.\n\nThis usually means the device is out of storage. Free up space, then retry.\n\nDon\'t keep collecting until a value saves — anything you enter will be lost.</string>
+    <string name="camera_save_failed_message">%1$s was captured but not recorded for entry %2$s.\n\nThis usually means the device is out of storage. Free up space, then retry.</string>
     <string name="dialog_save_failed_retry">Retry</string>
     <string name="dialog_save_failed_dismiss">Dismiss</string>
 
