@@ -151,17 +151,7 @@ fun ZplEditorScreen(
     onExport: (suggestedName: String, zpl: String) -> Unit,
     onReadFromDevice: (suspend () -> LabelSettings?)? = null
 ) {
-    val initialParsed = remember(initialZpl) {
-        if (initialZpl.isBlank()) {
-            ZplGenerator.ParsedTemplate(
-                elements = emptyList(),
-                labelWidth = ZplGenerator.WIDTH_3X2,
-                labelHeight = ZplGenerator.HEIGHT_3X2
-            )
-        } else {
-            ZplGenerator.parseTemplate(initialZpl)
-        }
-    }
+    val initialParsed = remember(initialZpl) { ZplGenerator.parseTemplate(initialZpl) }
 
     val elements =
         remember { mutableStateListOf<LabelDesignElement>().apply { addAll(initialParsed.elements) } }
@@ -172,6 +162,12 @@ fun ZplEditorScreen(
     var templateName by remember { mutableStateOf(initialTemplateName) }
     var mediaType by remember { mutableStateOf(initialParsed.mediaType) }
     var mediaGap by remember { mutableStateOf(initialParsed.mediaGap) }
+    var printOrientation by remember { mutableStateOf(initialParsed.printOrientation) }
+    var extraCommands by remember { mutableStateOf(initialParsed.extraCommands) }
+
+    // Commands the next visual edit would remove, and the edit waiting for the user to accept that
+    var droppedCommands by remember { mutableStateOf(initialParsed.droppedCommands) }
+    var pendingEdit by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val defaultDpi = remember(labelWidth, labelHeight) {
         if (labelWidth % 300 == 0 || labelHeight % 300 == 0) 300 else ZplGenerator.NORMALIZED_DPI
@@ -223,8 +219,23 @@ fun ZplEditorScreen(
                 labelWidth,
                 labelHeight,
                 mediaType,
-                mediaGap
+                mediaGap,
+                printOrientation,
+                extraCommands
             )
+        }
+    }
+
+    /**
+     * Applies a change made in the visual editor and regenerates the ZPL from the elements.
+     * Asks first when that would remove commands the visual editor doesn't support.
+     */
+    fun editVisually(edit: () -> Unit) {
+        if (droppedCommands.isEmpty()) {
+            edit()
+            regenerateZpl()
+        } else if (pendingEdit == null) {
+            pendingEdit = edit
         }
     }
 
@@ -238,6 +249,9 @@ fun ZplEditorScreen(
         labelHeight = parsed.labelHeight
         mediaType = parsed.mediaType
         mediaGap = parsed.mediaGap
+        printOrientation = parsed.printOrientation
+        extraCommands = parsed.extraCommands
+        droppedCommands = parsed.droppedCommands
         syncingFromCode = false
     }
 
@@ -448,10 +462,11 @@ fun ZplEditorScreen(
                                 selectedElementId = selectedElementId,
                                 onElementSelected = { id -> selectedElementId = id },
                                 onElementMoved = { id, newX, newY ->
-                                    val index = elements.indexOfFirst { it.id == id }
-                                    if (index >= 0) {
-                                        elements[index] = elements[index].copy(x = newX, y = newY)
-                                        regenerateZpl()
+                                    editVisually {
+                                        val index = elements.indexOfFirst { it.id == id }
+                                        if (index >= 0) {
+                                            elements[index] = elements[index].copy(x = newX, y = newY)
+                                        }
                                     }
                                 },
                                 parsedLabel = parsedLabel,
@@ -475,10 +490,11 @@ fun ZplEditorScreen(
                             val element = elements.find { it.id == selectedElementId }
                             if (element != null) {
                                 fun update(transform: (LabelDesignElement) -> LabelDesignElement) {
-                                    val index = elements.indexOfFirst { it.id == element.id }
-                                    if (index >= 0) {
-                                        elements[index] = transform(elements[index])
-                                        regenerateZpl()
+                                    editVisually {
+                                        val index = elements.indexOfFirst { it.id == element.id }
+                                        if (index >= 0) {
+                                            elements[index] = transform(elements[index])
+                                        }
                                     }
                                 }
 
@@ -495,7 +511,7 @@ fun ZplEditorScreen(
                                         LabelDesignElementType.TEXT, LabelDesignElementType.DATE -> {
                                             FontSizeSlider(
                                                 fontSize = element.fontSize,
-                                                onFontSizeChange = { v -> update { it.copy(fontSize = v) } }
+                                                onFontSizeChange = { v -> update { it.withFontSize(v) } }
                                             )
                                             WrapWidthSlider(
                                                 blockWidth = element.blockWidth,
@@ -548,9 +564,10 @@ fun ZplEditorScreen(
                                         }
                                         IconButton(
                                             onClick = {
-                                                elements.removeAll { it.id == selectedElementId }
-                                                selectedElementId = null
-                                                regenerateZpl()
+                                                editVisually {
+                                                    elements.removeAll { it.id == selectedElementId }
+                                                    selectedElementId = null
+                                                }
                                             },
                                             modifier = Modifier
                                                 .background(
@@ -636,12 +653,13 @@ fun ZplEditorScreen(
                 mediaGap = mediaGap,
                 defaultDpi = localDpi.toIntOrNull() ?: 203,
                 onConfirm = { newWidth, newHeight, newMedia, newGap, newDpi ->
-                    localDpi = newDpi.toString()
-                    labelWidth = newWidth
-                    labelHeight = newHeight
-                    mediaType = newMedia
-                    mediaGap = newGap
-                    regenerateZpl()
+                    editVisually {
+                        localDpi = newDpi.toString()
+                        labelWidth = newWidth
+                        labelHeight = newHeight
+                        mediaType = newMedia
+                        mediaGap = newGap
+                    }
                     showSettingsDialog = false
                 },
                 onDismiss = { showSettingsDialog = false },
@@ -650,27 +668,29 @@ fun ZplEditorScreen(
         }
 
         if (showAddElementDialog) {
-            val existingPlaceholders = elements.map { it.placeholder }.toSet()
+            // a field can hold several placeholders
+            fun isUsed(placeholder: String) = elements.any { placeholder in it.placeholder }
             var nextFieldIdx = 1
-            while ("{text$nextFieldIdx}" in existingPlaceholders) nextFieldIdx++
+            while (isUsed("{text$nextFieldIdx}")) nextFieldIdx++
             var nextBarcodeIdx = 1
-            while ("{barcode$nextBarcodeIdx}" in existingPlaceholders) nextBarcodeIdx++
+            while (isUsed("{barcode$nextBarcodeIdx}")) nextBarcodeIdx++
             var nextQrIdx = 1
-            while ("{qrcode$nextQrIdx}" in existingPlaceholders) nextQrIdx++
+            while (isUsed("{qrcode$nextQrIdx}")) nextQrIdx++
             AddElementDialog(
                 nextTextIndex = nextFieldIdx,
                 nextBarcodeIndex = nextBarcodeIdx,
                 nextQrCodeIndex = nextQrIdx,
                 labelWidth = labelWidth,
                 onConfirm = { newElement ->
-                    val newId = nextElementId()
-                    val margin = 20
-                    val spawnX = margin.coerceIn(0, (labelWidth - margin).coerceAtLeast(0))
-                    val spawnY =
-                        (margin + (elements.size * 40)) % (labelHeight - margin).coerceAtLeast(margin + 1)
-                    elements.add(newElement.copy(id = newId, x = spawnX, y = spawnY))
-                    selectedElementId = newId
-                    regenerateZpl()
+                    editVisually {
+                        val newId = nextElementId()
+                        val margin = 20
+                        val spawnX = margin.coerceIn(0, (labelWidth - margin).coerceAtLeast(0))
+                        val spawnY =
+                            (margin + (elements.size * 40)) % (labelHeight - margin).coerceAtLeast(margin + 1)
+                        elements.add(newElement.copy(id = newId, x = spawnX, y = spawnY))
+                        selectedElementId = newId
+                    }
                     showAddElementDialog = false
                 },
                 onDismiss = { showAddElementDialog = false }
@@ -683,10 +703,9 @@ fun ZplEditorScreen(
                 EditElementDialog(
                     element = selectedElement,
                     onConfirm = { updated ->
-                        val index = elements.indexOfFirst { it.id == updated.id }
-                        if (index >= 0) {
-                            elements[index] = updated
-                            regenerateZpl()
+                        editVisually {
+                            val index = elements.indexOfFirst { it.id == updated.id }
+                            if (index >= 0) elements[index] = updated
                         }
                         showEditElementDialog = false
                     },
@@ -695,6 +714,40 @@ fun ZplEditorScreen(
             } else {
                 showEditElementDialog = false
             }
+        }
+
+        pendingEdit?.let { edit ->
+            AlertDialog(
+                onDismissRequest = { pendingEdit = null },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text(stringResource(R.string.zpl_editor_dropped_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.zpl_editor_dropped_message,
+                            droppedCommands.joinToString(", ")
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingEdit = null
+                        droppedCommands = emptyList()
+                        edit()
+                        regenerateZpl()
+                    }) {
+                        Text(
+                            stringResource(R.string.zpl_editor_dropped_continue),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingEdit = null }) {
+                        Text(stringResource(R.string.dialog_cancel))
+                    }
+                }
+            )
         }
 
         if (showSaveDialog) {
@@ -1291,9 +1344,8 @@ private fun EditElementDialog(
                     val updated = when (element.type) {
                         LabelDesignElementType.TEXT, LabelDesignElementType.DATE -> element.copy(
                             prefix = prefix,
-                            suffix = suffix,
-                            fontSize = fontSize
-                        )
+                            suffix = suffix
+                        ).withFontSize(fontSize)
 
                         LabelDesignElementType.QR_CODE -> element.copy(
                             magnification = magnification

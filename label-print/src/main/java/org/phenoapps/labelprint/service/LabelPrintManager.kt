@@ -15,7 +15,7 @@ object LabelPrintManager {
      * - Single-brace: {text1}, {qrcode1}, {barcode1}
      * - Double-brace: {{F1}}, {{B1}}, {{Q1}}
      */
-    private val PLACEHOLDER_PATTERN = Regex("""\{\{[^}]+\}\}|\{[^}]+\}""")
+    internal val PLACEHOLDER_PATTERN = Regex("""\{\{[^}]+\}\}|\{[^}]+\}""")
 
     /**
      * Extracts all unique placeholder names from a ZPL template string.

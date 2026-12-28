@@ -36,5 +36,30 @@ data class LabelDesignElement(
     val barcodeHeight: Int = 80,
     val moduleWidth: Int = 2,
     val prefix: String = "",
-    val suffix: String = ""
-)
+    val suffix: String = "",
+
+    // Options the editor has no controls for, written back as they were in the template.
+
+    /** Font name and orientation, e.g. 0 or 0N. */
+    val font: String = "0",
+    /** Character width, 0 to keep the font's proportions. */
+    val fontWidth: Int = 0,
+    /** ^FB parameters after the width: max lines, line spacing, justification and indent. */
+    val blockOptions: String = ",2,0,C,0",
+    /** ^BQ orientation and model, before the magnification. */
+    val qrModel: String = ",",
+    /** ^BQ parameters after the magnification. */
+    val qrOptions: String = "",
+    /** Error correction and input mode at the start of a QR code's data. */
+    val qrDataPrefix: String = "MA,",
+    /** ^BY parameters after the module width. */
+    val moduleOptions: String = "",
+    val barcodeOrientation: String = "N",
+    /** ^BC parameters after the height: whether and where the text under the bars prints. */
+    val barcodeOptions: String = ",Y,N,N"
+) {
+
+    /** Changes the font size, scaling an explicit character width with it. */
+    fun withFontSize(size: Int) =
+        copy(fontSize = size, fontWidth = if (fontSize > 0) fontWidth * size / fontSize else fontWidth)
+}

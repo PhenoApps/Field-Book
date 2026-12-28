@@ -96,7 +96,9 @@ class ZplTokenizerImpl : ZplTokenizer {
             tokens.add(
                 ZplToken(
                     command = command,
-                    parameters = paramBuilder.toString().trim(),
+                    // spaces in field data are printed, line breaks aren't
+                    parameters = if (command == "FD") paramBuilder.filter { it != '\n' && it != '\r' }.toString()
+                    else paramBuilder.toString().trim(),
                     line = cmdLine,
                     column = cmdCol
                 )
