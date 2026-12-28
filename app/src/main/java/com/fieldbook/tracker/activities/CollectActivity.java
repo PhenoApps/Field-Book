@@ -49,6 +49,7 @@ import com.fieldbook.tracker.adapters.InfoBarAdapter;
 import com.fieldbook.tracker.adapters.TraitsStatusAdapter;
 import com.fieldbook.tracker.database.DataHelper;
 import com.fieldbook.tracker.database.dao.spectral.DeviceDao;
+import com.fieldbook.tracker.database.dao.ObservationDao;
 import com.fieldbook.tracker.database.dao.spectral.ProtocolDao;
 import com.fieldbook.tracker.database.dao.spectral.SpectralDao;
 import com.fieldbook.tracker.database.dao.spectral.UriDao;
@@ -66,6 +67,7 @@ import com.fieldbook.tracker.devices.camera.UsbCameraApi;
 import com.fieldbook.tracker.devices.spectrometers.innospectra.InnoSpectraViewModel;
 import com.fieldbook.tracker.dialogs.GeoNavCollectDialog;
 import com.fieldbook.tracker.dialogs.InvalidValueDialog;
+import com.fieldbook.tracker.dialogs.OutlierValueDialog;
 import com.fieldbook.tracker.dialogs.ObservationMetadataFragment;
 import com.fieldbook.tracker.dialogs.SearchDialog;
 import com.fieldbook.tracker.fragments.CropImageFragment;
@@ -109,6 +111,7 @@ import com.fieldbook.tracker.utilities.FieldAudioHelper;
 import com.fieldbook.tracker.utilities.FieldSwitchImpl;
 import com.fieldbook.tracker.utilities.FileUtil;
 import com.fieldbook.tracker.utilities.FuzzySearch;
+import com.fieldbook.tracker.utilities.SuggestedMatch;
 import com.fieldbook.tracker.utilities.GeoJsonUtil;
 import com.fieldbook.tracker.utilities.GeoNavHelper;
 import com.fieldbook.tracker.utilities.GnssThreadHelper;
@@ -119,6 +122,7 @@ import com.fieldbook.tracker.utilities.KeyboardListenerHelper;
 import com.fieldbook.tracker.utilities.LocationCollectorUtil;
 import com.fieldbook.tracker.utilities.MediaKeyCodeActionHelper;
 import com.fieldbook.tracker.utilities.NixSensorHelper;
+import com.fieldbook.tracker.utilities.OutlierDetector;
 import com.fieldbook.tracker.utilities.SensorHelper;
 import com.fieldbook.tracker.utilities.SnackbarUtils;
 import com.fieldbook.tracker.utilities.SoundHelperImpl;
@@ -163,7 +167,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.StringJoiner;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.inject.Inject;
@@ -200,6 +204,14 @@ public class CollectActivity extends ThemedActivity
     public static final int REQUEST_VIEW_MEDIA_CODE = 203;
     // pending media values used when we start a crop activity and need to show the confirm dialog
     private final PendingMedia pendingMedia = new PendingMedia();
+
+    // ids of observations saved in this session that haven't passed the outlier check yet;
+    // only these are checked, so values saved earlier (or already accepted) never re-prompt
+    private final Set<Long> pendingOutlierChecks = Collections.synchronizedSet(new HashSet<>());
+
+    // true while the invalid value or outlier dialog is open; holding an entry arrow keeps
+    // requesting navigation, which would otherwise open another dialog on every repeat
+    private boolean navigationPromptShowing = false;
 
     private static class PendingMedia {
         String type = null;
@@ -324,6 +336,10 @@ public class CollectActivity extends ThemedActivity
     private View composeMediaAnchor = null;
     private View composeMissingAnchor = null;
     private View composeDeleteAnchor = null;
+
+    // Single executor reused for every onPause backup. Creating a pool per pause leaked its
+    // non daemon threads for the life of the process, and collection sessions pause often.
+    private final ExecutorService backupExecutor = Executors.newSingleThreadExecutor();
 
     /**
      * Trait layouts
@@ -764,7 +780,33 @@ public class CollectActivity extends ThemedActivity
     @Override
     public void navigateIfDataIsValid(@Nullable String data, @NonNull Function0<Unit> onValidNavigation) {
 
+        if (navigationPromptShowing) return;
+
+        //retrying a failed save writes to the entry on screen, so stay on it until that is settled
+        if (saveFailedDialog != null && saveFailedDialog.isShowing()) return;
+
         if (validateData(data)) {
+
+            Long outlierId = getOutlierObservationId(data);
+
+            if (outlierId != null) {
+
+                new OutlierValueDialog(this).show(
+                        () -> {
+                            navigationPromptShowing = false;
+                            pendingOutlierChecks.remove(outlierId);
+                            onValidNavigation.invoke();
+                        },
+                        () -> {
+                            // do not navigate or delete observation
+                            navigationPromptShowing = false;
+                        }
+                );
+
+                navigationPromptShowing = true;
+
+                return;
+            }
 
             onValidNavigation.invoke();
 
@@ -779,13 +821,55 @@ public class CollectActivity extends ThemedActivity
         if (currentTrait.getInvalidValues()) {
 
             new InvalidValueDialog(this).show(
-                    onValidNavigation::invoke,
+                    () -> {
+                        navigationPromptShowing = false;
+                        onValidNavigation.invoke();
+                    },
                     () -> {
                         // do not navigate or delete observation
+                        navigationPromptShowing = false;
                     }
             );
 
+            navigationPromptShowing = true;
+
         }
+    }
+
+    /**
+     * Checks a value that already passed validation against the trait's other values in this field.
+     * Only values saved during this session are checked, see {@link #pendingOutlierChecks}.
+     * @return the id of the flagged observation, or null when it isn't an outlier, detection is
+     * off, or the value wasn't entered in this session (or was already accepted)
+     */
+    @Nullable
+    private Long getOutlierObservationId(@Nullable String data) {
+
+        TraitObject currentTrait = traitBox.getCurrentTrait();
+
+        if (currentTrait == null || data == null || pendingOutlierChecks.isEmpty()) return null;
+
+        // the parameter is only offered for numeric traits, but imported trait files can set it on any format
+        if (!currentTrait.getOutlierDetection() || !currentTrait.getFormat().equals("numeric")) return null;
+
+        double value;
+        try {
+            value = Double.parseDouble(data);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+
+        ObservationModel obs = getCurrentObservation();
+
+        if (obs == null) return null;
+
+        long observationId = obs.getInternal_id_observation();
+
+        if (!pendingOutlierChecks.contains(observationId)) return null;
+
+        ObservationDao.NumericReference reference = database.getNumericValuesForTrait(getStudyId(), currentTrait.getId(), getObservationUnit());
+
+        return OutlierDetector.INSTANCE.isOutlier(value, reference.getValues(), reference.getPlotCount()) ? observationId : null;
     }
 
     private void setNaText() {
@@ -1003,25 +1087,46 @@ public class CollectActivity extends ThemedActivity
                         // positions: 1/6, 3/6, 5/6 of width (centered horizontally)
                         float[] fractions = new float[]{1f/6f, 3f/6f, 5f/6f};
 
-                        View[] anchors = new View[3];
+                        // initToolbars runs from initWidgets, so this block executes on every plot
+                        // navigation. Reposition the existing anchors instead of adding three more
+                        // views to the root each pass, which previously left every earlier set
+                        // attached and grew the view tree for the length of the session.
+                        View[] anchors = new View[]{composeMediaAnchor, composeMissingAnchor, composeDeleteAnchor};
+
                         for (int i = 0; i < 3; i++) {
-                            View v = new View(CollectActivity.this);
-                            v.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                            v.setClickable(false);
-                            v.setFocusable(false);
-                            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                            int id = View.generateViewId();
-                            v.setId(id);
 
-                            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+                            View v = anchors[i];
 
-                            root.addView(v, lp);
+                            if (v == null || v.getParent() != root) {
+
+                                if (v != null && v.getParent() instanceof ViewGroup) {
+                                    ((ViewGroup) v.getParent()).removeView(v);
+                                }
+
+                                v = new View(CollectActivity.this);
+                                v.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                                v.setClickable(false);
+                                v.setFocusable(false);
+                                v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                                v.setId(View.generateViewId());
+
+                                root.addView(v, new FrameLayout.LayoutParams(size, size));
+
+                                anchors[i] = v;
+
+                            } else {
+
+                                ViewGroup.LayoutParams lp = v.getLayoutParams();
+                                if (lp != null && (lp.width != size || lp.height != size)) {
+                                    lp.width = size;
+                                    lp.height = size;
+                                    v.setLayoutParams(lp);
+                                }
+                            }
 
                             float cx = fractions[i] * w;
                             v.setX(relX + cx - size / 2f);
                             v.setY(relY + (h - size) / 2f);
-
-                            anchors[i] = v;
                         }
 
                         composeMediaAnchor = anchors[0];
@@ -1097,6 +1202,7 @@ public class CollectActivity extends ThemedActivity
             Utils.makeToast(this, getString(R.string.act_trait_editor_no_traits_exist));
             setResult(RESULT_CANCELED);
             finish();
+            return;
         }
 
         traitBox.initialize(visibleTraits);
@@ -1130,16 +1236,9 @@ public class CollectActivity extends ThemedActivity
 
         // search moveto
         if (command.equals("search")) {
-            for (int j = 1; j <= plotIndices.length; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-
-                RangeObject ro = rangeBox.getCRange();
-
-                //issue #634 fix for now to check the search query by plot_id which should be the unique id
-                if (Objects.equals(ro.uniqueId, searchUnique)) {
-                    moveToResultCore(j);
-                    return true;
-                }
+            //issue #634 fix for now to check the search query by plot_id which should be the unique id
+            if (moveToUniqueId(plotIndices, searchUnique, -1)) {
+                return true;
             }
         }
 
@@ -1181,18 +1280,8 @@ public class CollectActivity extends ThemedActivity
 
         //move to plot id
         if (command.equals("id")) {
-            int rangeSize = plotIndices.length;
-            for (int j = 1; j <= rangeSize; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-
-                if (rangeBox.getCRange().uniqueId.equals(data)) {
-
-                    if (trait == -1) {
-                        moveToResultCore(j);
-                    } else moveToResultCore(j, trait);
-
-                    return true;
-                }
+            if (moveToUniqueId(plotIndices, data, trait)) {
+                return true;
             }
         }
 
@@ -1214,28 +1303,16 @@ public class CollectActivity extends ThemedActivity
                     Utils.makeToast(this, getString(R.string.search_multiple_matches_found, matchingUnits.length));
                 }
 
-                for (int j = 1; j <= plotIndices.length; j++) {
-                    rangeBox.setRangeByIndex(j - 1);
-                    RangeObject ro = rangeBox.getCRange();
-
-                    if (ro.uniqueId.equals(matchingObsUnitId)) {
-                        moveToResultCore(j);
-                        return true;
-                    }
+                if (moveToUniqueId(plotIndices, matchingObsUnitId, -1)) {
+                    return true;
                 }
             }
 
             // Fallback: check if the barcode directly matches a plot_id
             Log.d("Field Book", "Falling back to direct plot_id matching");
-            for (int j = 1; j <= plotIndices.length; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-                RangeObject ro = rangeBox.getCRange();
-
-                if (ro.uniqueId.equals(data)) {
-                    Log.d("Field Book", "Direct match found at index: " + j);
-                    moveToResultCore(j);
-                    return true;
-                }
+            if (moveToUniqueId(plotIndices, data, -1)) {
+                Log.d("Field Book", "Direct match found for: " + data);
+                return true;
             }
 
             // Check other fields if we didn't find it in the current field
@@ -1257,6 +1334,13 @@ public class CollectActivity extends ThemedActivity
      * @return true if found in another field, false otherwise
      */
     private boolean searchAcrossAllFields(String searchValue, boolean autoNavigate, boolean suppressReactions) {
+        return searchAcrossAllFields(searchValue, autoNavigate, suppressReactions, !suppressReactions);
+    }
+
+    /**
+     * @param suggestSimilar whether to offer similar ids when there is no exact match
+     */
+    private boolean searchAcrossAllFields(String searchValue, boolean autoNavigate, boolean suppressReactions, boolean suggestSimilar) {
         Log.d("Field Book", "Delegating cross-field search to FuzzySearch for: " + searchValue);
 
         inputPlotId = searchValue;
@@ -1293,9 +1377,80 @@ public class CollectActivity extends ThemedActivity
             Log.e(TAG, "FuzzySearch lookup failed", e);
         }
 
+        if (suggestSimilar && fuzzySearch.isSuggestSimilarEnabled() && showSimilarMatches(searchValue)) {
+            if (!suppressReactions) soundHelper.playError();
+            return false;
+        }
+
         if (!suppressReactions) {
             soundHelper.playError();
             Utils.makeToast(getApplicationContext(), getString(R.string.main_toolbar_moveto_no_match));
+        }
+
+        return false;
+    }
+
+    /**
+     * Offers plots similar to a search value that had no exact match, e.g. a misread barcode.
+     * @return true if suggestions were shown
+     */
+    private boolean showSimilarMatches(String searchValue) {
+
+        try {
+            int currentStudyId = preferences.getInt(GeneralKeys.SELECTED_FIELD_ID, 0);
+            List<SuggestedMatch> suggestions = fuzzySearch.findSimilarPlots(searchValue, currentStudyId);
+
+            if (suggestions.isEmpty()) return false;
+
+            fuzzySearch.showSuggestionsDialog(searchValue, suggestions, match -> {
+                int studyId = match.getField().getStudyId();
+                if (studyId == currentStudyId) {
+                    rangeBox.setAllRangeID();
+                    moveToSearch("id", rangeBox.getRangeID(), null, null, match.getPlotId(), -1);
+                } else {
+                    switchField(studyId, match.getPlotId());
+                }
+                return Unit.INSTANCE;
+            });
+
+            return true;
+
+        } catch (Exception e) {
+            Log.e(TAG, "Similar id lookup failed", e);
+        }
+
+        return false;
+    }
+
+    /**
+     * Moves to the first plot (in range order) whose unique id equals uniqueId.
+     * Resolves the plot with one query; walking every plot and loading its range to compare
+     * was O(plots) queries on the main thread and caused ANRs on large fields.
+     * @param trait the trait index to select, or -1 to keep the current trait
+     * @return true if a matching plot was found and moved to
+     */
+    private boolean moveToUniqueId(int[] plotIndices, String uniqueId, int trait) {
+
+        String uniqueName = preferences.getString(GeneralKeys.UNIQUE_NAME, "");
+
+        if (uniqueId == null || uniqueName == null || uniqueName.isEmpty()) return false;
+
+        Set<Integer> ids = database.getObservationUnitIdsByUniqueValue(uniqueName, uniqueId);
+
+        if (ids.isEmpty()) return false;
+
+        for (int j = 0; j < plotIndices.length; j++) {
+
+            if (ids.contains(plotIndices[j])) {
+
+                rangeBox.setRangeByIndex(j);
+
+                if (trait == -1) {
+                    moveToResultCore(j + 1);
+                } else moveToResultCore(j + 1, trait);
+
+                return true;
+            }
         }
 
         return false;
@@ -1355,29 +1510,26 @@ public class CollectActivity extends ThemedActivity
 
         database.updateEditDate(preferences.getInt(GeneralKeys.SELECTED_FIELD_ID, 0));
 
-        // Backup database
-        try {
+        // Backup database. The directory lookup stays off the main thread with the export:
+        // getDirectory resolves through the storage access framework, which lists the tree and
+        // queries each child for its name, so it is the slower half of this work and has caused
+        // ANRs on low end devices where onPause blocks long enough to miss input dispatch.
+        backupExecutor.execute(() -> {
 
-            DocumentFile databaseDir = BaseDocumentTreeUtil.Companion.getDirectory(this, R.string.dir_database);
-            if (databaseDir != null) {
+            try {
 
-                Executor executor = Executors.newFixedThreadPool(2);
-                executor.execute(() -> {
+                DocumentFile databaseDir = BaseDocumentTreeUtil.Companion.getDirectory(this, R.string.dir_database);
+                if (databaseDir != null) {
 
-                    try {
+                    database.exportDatabase(this, "backup");
+                }
 
-                        database.exportDatabase(this,"backup");
-
-                    } catch (IOException io) {
-                        Log.e(TAG, "Error exporting database.", io);
-                    }
-
-                });
+            } catch (IOException io) {
+                Log.e(TAG, "Error exporting database.", io);
+            } catch (Exception e) {
+                Log.e(TAG, "Error backing up database.", e);
             }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error backing up database.", e);
-        }
+        });
 
         geoNavHelper.stopGeoNav();
 
@@ -1437,6 +1589,9 @@ public class CollectActivity extends ThemedActivity
         }
 
         sensorHelper.unregister();
+
+        //lets an in flight backup finish, but stops the pool from outliving the activity
+        backupExecutor.shutdown();
 
         super.onDestroy();
     }
@@ -1659,6 +1814,9 @@ public class CollectActivity extends ThemedActivity
 
             return;
         }
+
+        //a new or edited value is checked for outliers the next time the user navigates away from it
+        pendingOutlierChecks.add(observationId);
 
         runOnUiThread(() -> {
             //update the UI
@@ -2043,7 +2201,7 @@ public class CollectActivity extends ThemedActivity
 
             sequence.start();
         } else if (itemId == searchId) {
-            SearchDialog searchdialog = new SearchDialog(this, this);
+            SearchDialog searchdialog = new SearchDialog();
             searchdialog.show(getSupportFragmentManager(), "DialogTag");
         } else if (itemId == resourcesId) {
             TraitObject currentTrait = getCurrentTrait();
@@ -2065,8 +2223,10 @@ public class CollectActivity extends ThemedActivity
                 }
             }
         } else if (itemId == nextEmptyPlotId) {
-            rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
-            refreshMain();
+            if (rangeBox.allowNavigation()) {
+                rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
+                refreshMain();
+            }
         } else if (itemId == jumpToPlotId) {
             MoveToUniqueIdMode moveToUniqueIdMode = MoveToUniqueIdMode.Companion.fromValue(
                     preferences.getString(PreferenceKeys.MOVE_TO_UNIQUE_ID, MoveToUniqueIdMode.DEFAULT.getValue())
@@ -2437,6 +2597,9 @@ public class CollectActivity extends ThemedActivity
                 .setView(layout);
 
         builder.setPositiveButton(getString(R.string.dialog_go), (dialog, which) -> {
+            if (!rangeBox.allowNavigation()) {
+                return;
+            }
             inputPlotId = barcodeId.getText().toString();
             rangeBox.setAllRangeID();
             int[] rangeID = rangeBox.getRangeID();
@@ -2968,7 +3131,7 @@ public class CollectActivity extends ThemedActivity
         builder.setMessage(getString(R.string.barcode_ask_message, barcode));
 
         builder.setPositiveButton(R.string.barcode_ask_enter, (dialog, which) -> validateAndSaveBarcodeScan(barcode));
-        builder.setNegativeButton(R.string.barcode_ask_move, (dialog, which) -> searchAcrossAllFields(barcode, true, true));
+        builder.setNegativeButton(R.string.barcode_ask_move, (dialog, which) -> searchAcrossAllFields(barcode, true, true, true));
         builder.setNeutralButton(R.string.edit, (dialog, which) -> {
             Intent editBehaviorIntent = new Intent(this, PreferencesActivity.class);
             editBehaviorIntent.putExtra(GeneralKeys.BARCODE_SCANNING_OPTIONS_EDIT, true);

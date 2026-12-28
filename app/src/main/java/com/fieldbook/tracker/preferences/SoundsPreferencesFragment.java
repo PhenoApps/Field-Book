@@ -20,7 +20,9 @@ public class SoundsPreferencesFragment extends PreferenceFragmentCompat implemen
 
         setPreferencesFromResource(R.xml.preferences_sounds, rootKey);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_sounds));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_sounds));
+        }
     }
 
     @Override

@@ -477,7 +477,7 @@ public class BrAPIServiceV1 extends AbstractBrAPIService implements BrAPIService
             final String level = levelName;
 
             final AtomicInteger currentPage = new AtomicInteger(0);
-            final Integer pageSize = Integer.parseInt(preferences.getString(PreferenceKeys.BRAPI_PAGE_SIZE, "50"));
+            final Integer pageSize = BrAPIService.getPageSize(context);
             final BrapiStudyDetails study = new BrapiStudyDetails();
             study.setValues(new ArrayList<>());
 
@@ -1203,9 +1203,6 @@ public class BrAPIServiceV1 extends AbstractBrAPIService implements BrAPIService
 
 
             DataHelper.db.beginTransaction();
-            // All checks finished, insert our data.
-            int studyId = dataHelper.createField(field, studyDetails.getAttributes(), true);
-            field.setStudyId(studyId);
 
             boolean fail = false;
             String failMessage = "";
@@ -1213,6 +1210,11 @@ public class BrAPIServiceV1 extends AbstractBrAPIService implements BrAPIService
             // We want the saving of plots and traits wrap together in a transaction
             // so if they fail, the field can be deleted.
             try {
+                // inside the try so a failure here still ends the transaction
+                // All checks finished, insert our data.
+                int studyId = dataHelper.createField(field, studyDetails.getAttributes(), true);
+                field.setStudyId(studyId);
+
                 int plotId = studyDetails.getAttributes().indexOf("Plot");
 
                 System.out.println("Size of study details: "+studyDetails.getValues().size());
@@ -1247,11 +1249,9 @@ public class BrAPIServiceV1 extends AbstractBrAPIService implements BrAPIService
                 // Delete our field if our traits or fields failed to insert
                 fail = true;
                 failMessage = e.toString();
+            } finally {
+                DataHelper.db.endTransaction();
             }
-
-            DataHelper.db.endTransaction();
-            dataHelper.close();
-            dataHelper.open();
 
             if (fail) {
                 return new BrapiControllerResponse(false, failMessage);

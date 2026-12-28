@@ -1,6 +1,5 @@
 package com.fieldbook.tracker.objects;
 
-import java.util.List;
 
 
 /**
@@ -25,6 +24,7 @@ public class FieldObject {
     private String dataSource;
     private ImportFormat dataSourceFormat;
     private String observationLevel;
+    private String studyDbLevels;
     private String attributeCount;
     private String traitCount;
     private String observationCount;
@@ -42,43 +42,6 @@ public class FieldObject {
 
     public void setTrialName(String trialName) {
         this.trialName = trialName;
-    }
-
-    public static class TraitDetail {
-        private final String traitName;
-        private final String format;
-        private String categories;
-        private final int count;
-        private final List<String> observations;
-        private final float completeness;  // Add this line
-
-        public TraitDetail(String traitName, String format, String categories, int count, List<String> observations, float completeness) {
-            this.traitName = traitName;
-            this.format = format;
-            this.categories = categories;
-            this.count = count;
-            this.observations = observations;
-            this.completeness = completeness;  // Add this line
-        }
-
-        // Getters
-        public String getTraitName() { return traitName; }
-        public String getFormat() { return format; }
-        public String getCategories() {
-            return categories;
-        }
-        public int getCount() { return count; }
-        public List<String> getObservations() { return observations; }
-        public float getCompleteness() { return completeness; }  // Add this line
-    }
-
-    private List<TraitDetail> traitDetails;
-    public List<TraitDetail> getTraitDetails() {
-        return traitDetails;
-    }
-
-    public void setTraitDetails(List<TraitDetail> traitDetails) {
-        this.traitDetails = traitDetails;
     }
 
     public FieldObject() {
@@ -227,6 +190,19 @@ public class FieldObject {
     public void setObservationLevel(String observationLevel) {
         this.observationLevel = observationLevel;
     }
+
+    /**
+     * Json array of the observation levels the BrAPI study's units had when this field was imported,
+     * null for non-BrAPI fields and fields imported before database version 22.
+     */
+    public String getStudyDbLevels() {
+        return studyDbLevels;
+    }
+
+    public void setStudyDbLevels(String studyDbLevels) {
+        this.studyDbLevels = studyDbLevels;
+    }
+
     public String getAttributeCount() {
         return attributeCount;
     }

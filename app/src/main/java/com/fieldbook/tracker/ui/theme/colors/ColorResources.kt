@@ -56,6 +56,9 @@ object BaseColors {
     val HeatmapMedium = Color(0xFF69DB7C)
     val HeatmapHigh = Color(0xFF40C057)
     val HeatmapMax = Color(0xFF2F9E44)
+    val CorrelationNegative = Color(0xFFD73027)
+    val CorrelationNeutral = Color(0xFFF7F7F7)
+    val CorrelationPositive = Color(0xFF1A9850)
     val CategoricalButtonSelected = Primary
     val TraitButtonBackgroundTint = LightGray
     val PreferencesHorizontalBreak = Color.Transparent
@@ -123,6 +126,8 @@ object HighContrastOverrides {
     val TraitPercentStroke = Color.Black
     val TraitPercentStart = Color.White
     val TextHighContrastInverted = Color.Black
+    val TextSecondary = Color.Black
+    val SubheadingColor = Color.Black
     val IconFillTint = Color.White
     val BooleanFalse = Color.Black
     val BooleanTrue = Color.Black
