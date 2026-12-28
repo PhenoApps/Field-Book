@@ -588,6 +588,21 @@ class StudyDao {
         } ?: -1
 
         /**
+         * Number of fields with the name, BrAPI fields can share one, see createField.
+         * @param observationLevel only counts fields at this level, or at any level if null
+         */
+        fun countFieldsNamed(name: String, observationLevel: String?): Int = withDatabase { db ->
+
+            val levelFilter = if (observationLevel == null) "" else " AND IFNULL(observation_levels, '') = ?"
+
+            db.rawQuery(
+                "SELECT COUNT(*) FROM ${Study.tableName} WHERE study_name = ?$levelFilter",
+                listOfNotNull(name, observationLevel).toTypedArray()
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+
+        } ?: 0
+
+        /**
          * Search for the first studies row that matches the name and observationLevel parameter.
          * Default return value is -1
          */

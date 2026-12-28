@@ -207,6 +207,7 @@ class ExportUtil @Inject constructor(
             if (defaultFieldString.length > 4 && defaultFieldString.lowercase().endsWith(".csv")) {
                 defaultFieldString = defaultFieldString.substring(0, defaultFieldString.length - 4)
             }
+            defaultFieldString += sharedNameSuffix(fo)
             checkOverwrite.visibility = View.VISIBLE
             bundleInfoMessage.visibility = View.GONE
         }
@@ -347,13 +348,33 @@ class ExportUtil @Inject constructor(
         }
     }
 
+    /**
+     * BrAPI fields can share a name: a study imported at several observation levels has one field per level,
+     * and different studies can have the same name. The level, and the study id if the level is shared too,
+     * keep their export files apart, otherwise exporting one with overwrite archives the other's.
+     * Empty when no other field has the name, so other exports keep their file names.
+     */
+    private fun sharedNameSuffix(field: FieldObject): String {
+
+        if (database.countFieldsNamed(field.name, null) <= 1) return ""
+
+        val level = field.observationLevel.orEmpty()
+
+        val studyDbId = field.studyDbId.orEmpty()
+            .takeIf { database.countFieldsNamed(field.name, level) > 1 }
+
+        return listOfNotNull(level, studyDbId)
+            .filter { it.isNotBlank() }
+            .joinToString("") { "_${FileUtil.sanitizeFileName(it)}" }
+    }
+
     private suspend fun exportData(fieldId: Int): ExportResult {
         return try {
             Log.d(TAG, "Export task started for fieldId: $fieldId")
             val bundleChecked = preferences.getBoolean(GeneralKeys.DIALOG_EXPORT_BUNDLE_CHECKED, false)
             val fo = database.getFieldObject(fieldId)
             var fieldFileString = exportFileString
-            if (multipleFields) { fieldFileString = "${timeStamp.format(Calendar.getInstance().time)}_${fo.name}" }
+            if (multipleFields) { fieldFileString = "${timeStamp.format(Calendar.getInstance().time)}_${fo.name}${sharedNameSuffix(fo)}" }
 
             if (checkDbBool) {
                 val columns = ArrayList<String>().apply {

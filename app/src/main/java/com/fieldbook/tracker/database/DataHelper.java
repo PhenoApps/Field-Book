@@ -779,6 +779,13 @@ public class DataHelper {
         return StudyDao.Companion.getAllFieldObjects(sortOrder);
     }
 
+    public int countFieldsNamed(String name, @Nullable String observationLevel) {
+
+        open();
+
+        return StudyDao.Companion.countFieldsNamed(name, observationLevel);
+    }
+
     public FieldObject getFieldObject(Integer studyId) {
 
         open();
