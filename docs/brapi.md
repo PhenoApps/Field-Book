@@ -81,6 +81,7 @@ Once you are satisified with the traits, press the Import button at the bottom o
 Fields imported using BrAPI include a <img class="icon" src="./_static/icons/fields/sync.png"> **Sync** option in the field detail page to transfer data between Field Book and BrAPI-compatible databases.
 The top card shows a summary of transfers to the BrAPI database including uploaded observations and images.
 
+<!-- TODO: replace joined_brapi_sync_intro.png, its Field Detail screen still shows the old Data card. Show the Insights card in its place. -->
 <figure class="image">
   <img class="screenshot" src="./_static/images/brapi/joined_brapi_sync_intro.png" alt="BrAPI sync main screen" width="700px">
   <figcaption class="screenshot-caption"><i>BrAPI Sync with no observations</i></figcaption>

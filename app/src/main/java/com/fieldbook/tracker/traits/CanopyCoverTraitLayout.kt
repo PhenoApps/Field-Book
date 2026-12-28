@@ -36,10 +36,15 @@ import com.fieldbook.tracker.utilities.FileUtil
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.threeten.bp.OffsetDateTime
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.ExecutorService
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -52,6 +57,11 @@ import kotlin.math.roundToInt
  *
  * The source image is attached to the same observation row via photo_uri, so the value and the
  * image it was computed from travel together through export, database import and deletion.
+ *
+ * When the trait takes repeated measures, every capture is recorded as its own rep, the same as
+ * photo traits. That lets the media play button collect several images per entry with no touch
+ * input: the other hardware buttons are all taken by entry and trait navigation, so there is no
+ * button left for the repeat control's "add" action.
  *
  * Extends PhotoTraitLayout for live CameraX preview + system-camera fallback.
  * Sensitivity threshold is a trait parameter (set at creation/edit time), not in the collect screen.
@@ -98,6 +108,8 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
     private var canopyPreviewView: PreviewView? = null
     private var canopyFrameCard: CardView? = null
     private var embiggenButton: FloatingActionButton? = null
+    private var thumbnailCard: CardView? = null
+    private var thumbnailView: ImageView? = null
     private var previewLoadJob: Job? = null
     private var currentPreviewBitmap: Bitmap? = null
     private var previewResolution: Size? = null
@@ -106,11 +118,35 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
     // from unhiding the live preview when the camera re-binds in the background.
     private var showingCapturedImage = false
 
+    /**
+     * Serializes saving captures. Rapid presses of the shutter or play button otherwise run
+     * concurrently, and two captures could both claim the same next rep.
+     */
+    private val saveMutex = Mutex()
+
+    /**
+     * Where a capture belongs, taken when the shutter fires. With hardware buttons the user can
+     * move to the next entry before the camera finishes saving, so reading the entry, trait or
+     * rep later would attach the image to the wrong observation. The location is included because
+     * it can be looked up from the current entry, depending on the location collection setting.
+     */
+    private data class CaptureContext(
+        val studyId: String,
+        val trait: TraitObject,
+        val obsUnit: String,
+        val rep: String,
+        val appendRep: Boolean,
+        val saveTime: String,
+        val location: String
+    )
+
     private val threshold: Float
-        get() {
-            val progress = currentTrait?.sensitivity?.toIntOrNull() ?: DEFAULT_SLIDER_PROGRESS
-            return sliderToThreshold(progress)
-        }
+        get() = thresholdFor(currentTrait)
+
+    private fun thresholdFor(trait: TraitObject?): Float {
+        val progress = trait?.sensitivity?.toIntOrNull() ?: DEFAULT_SLIDER_PROGRESS
+        return sliderToThreshold(progress)
+    }
 
     override fun type() = type
     override fun layoutId() = R.layout.trait_canopy_cover
@@ -124,12 +160,26 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         canopyPreviewView = act.findViewById(R.id.canopy_preview_view)
         canopyFrameCard = act.findViewById(R.id.canopy_frame_card)
         embiggenButton = act.findViewById(R.id.canopy_embiggen_btn)
+        thumbnailCard = act.findViewById(R.id.canopy_thumbnail_card)
+        thumbnailView = act.findViewById(R.id.canopy_thumbnail_iv)
         embiggenButton?.setOnClickListener { expandImage() }
         capturedImageView?.setOnClickListener { expandImage() }
+        thumbnailCard?.setOnClickListener { expandImage() }
     }
 
     // Skip the RecyclerView-based PreviewViewHolder polling; we have a plain PreviewView.
     override fun awaitPreviewHolder(callback: () -> Unit) = callback()
+
+    override fun updateCropRegion() {
+        val view = canopyPreviewView
+        if (view != null) {
+            controller.getCameraXFacade().updateCropRegion(
+                view,
+                currentTrait?.id,
+                showCropRegion = false
+            )
+        }
+    }
 
     override fun bindPreviewLifecycleForMode(resolution: Size?) {
         previewResolution = resolution
@@ -153,21 +203,36 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         ) { camera, executor, capture ->
             boundCamera = camera
             setupRemeterGesture(canopyPreviewView)
-            shutterButton?.setOnClickListener {
-                if (!isLocked) {
-                    captureWithOverwriteWarning {
-                        controller.getSoundHelper().playShutter()
-                        val file = File(context.cacheDir, TEMPORARY_IMAGE_NAME)
-                        file.createNewFile()
-                        val opts = ImageCapture.OutputFileOptions.Builder(file).build()
-                        executor?.let {
-                            capture.takePicture(opts, it, object : ImageCapture.OnImageSavedCallback {
-                                override fun onError(e: ImageCaptureException) {}
-                                override fun onImageSaved(r: ImageCapture.OutputFileResults) {
-                                    makeImage(currentTrait)
-                                }
-                            })
-                        }
+            setupCaptureUi(executor, capture)
+        }
+    }
+
+    /**
+     * Shared by the live preview and no-preview modes. The base version saves every capture to one
+     * temp file and reads the entry after the camera finishes, so rapid presses could overwrite an
+     * image still waiting to be saved, and navigating could record it against the next entry.
+     */
+    override fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
+        shutterButton?.setOnClickListener {
+            if (!isLocked) {
+                captureWithOverwriteWarning {
+                    val captureContext = currentCaptureContext()
+                        ?: return@captureWithOverwriteWarning
+                    controller.getSoundHelper().playShutter()
+                    // One file per capture: with rapid presses a shared temp file would be
+                    // overwritten while an earlier capture is still being copied out of it.
+                    val file = File(context.cacheDir, "canopy_${System.nanoTime()}.jpg")
+                    val opts = ImageCapture.OutputFileOptions.Builder(file).build()
+                    executorService?.let {
+                        capture.takePicture(opts, it, object : ImageCapture.OnImageSavedCallback {
+                            override fun onError(e: ImageCaptureException) {
+                                Log.e(TAG, "Canopy capture failed", e)
+                                file.delete()
+                            }
+                            override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                                processCapture(captureContext, file, deleteSourceWhenDone = true)
+                            }
+                        })
                     }
                 }
             }
@@ -185,70 +250,99 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
             setupSystemCameraCaptureButton()
         } else if (collectInputView.text.isEmpty()) {
             showLivePreview()
+        } else if (isResultMisplaced()) {
+            // The new settings moved the result between the full frame and the thumbnail over the
+            // live preview, so show it again in the right place. Only then: this also runs on
+            // every first load, where loadLayout is already fetching the image.
+            showStoredImageForRep(collectActivity.rep)
         }
     }
 
-    /** Returns whether the capture was accepted; analysis runs on IO dispatcher. */
+    /**
+     * System camera result. The system camera runs as its own activity, so nothing can navigate
+     * between the shutter and this call and the context can be read now.
+     * Returns whether the capture was accepted; analysis runs on IO dispatcher.
+     */
     override fun makeImage(currentTrait: TraitObject): Boolean {
-        val act = context as? CollectActivity ?: return false
         val file = File(context.cacheDir, TEMPORARY_IMAGE_NAME)
         if (!file.exists() || file.length() == 0L) {
             Log.e(TAG, "makeImage: temp file is missing or empty")
             return false
         }
+        val captureContext = currentCaptureContext()?.copy(trait = currentTrait) ?: return false
+        processCapture(captureContext, file, deleteSourceWhenDone = false)
+        return true
+    }
 
-        // Capture observation context at invocation time before any async work
-        val studyId = act.studyId
-        val traitId = currentTrait.id
-        val obsUnit = currentRange.uniqueId
-        val rep = act.rep
-        val traitName = FileUtil.sanitizeFileName(currentTrait.name)
-        val saveTime = FileUtil.sanitizeFileName(
-            OffsetDateTime.now().format(
-                internalTimeFormatter
-            )
+    private fun currentCaptureContext(): CaptureContext? {
+        val act = context as? CollectActivity ?: return null
+        val trait = getCurrentTrait() ?: return null
+        return CaptureContext(
+            studyId = act.studyId,
+            trait = trait,
+            obsUnit = currentRange.uniqueId,
+            rep = act.rep,
+            appendRep = collectInputView.isRepeatEnabled(),
+            saveTime = FileUtil.sanitizeFileName(OffsetDateTime.now().format(internalTimeFormatter)),
+            location = try { act.locationByPreferences } catch (_: Exception) { "" }
         )
-        val fileName = "${obsUnit}_${traitName}_${saveTime}.jpg"
+    }
 
-        // Save image & record observation with FGCC value all in this IO coroutine
+    /** Saves [file] as the image for [capture], analyzes it and records the FGCC value. */
+    private fun processCapture(capture: CaptureContext, file: File, deleteSourceWhenDone: Boolean) {
+        val act = context as? CollectActivity ?: return
+        val traitId = capture.trait.id
+        val traitName = FileUtil.sanitizeFileName(capture.trait.name)
+        val fileName = "${capture.obsUnit}_${traitName}_${capture.saveTime}.jpg"
+
         background.launch {
-            val savedUri = saveCanopyImageToStorage(file, traitName, fileName)?.also { uri ->
-                writeExif(uri, studyId, obsUnit, traitId, saveTime)
+            val overlay = try {
+                saveMutex.withLock {
+                    val savedUri = saveCanopyImageToStorage(file, traitName, fileName)?.also { uri ->
+                        writeExif(uri, capture.studyId, capture.obsUnit, traitId, capture.saveTime)
+                    }
+
+                    savedUri?.let { uri ->
+                        val bmp = loadAndScale(uri, MAX_ANALYSIS_WIDTH) ?: return@let null
+
+                        // One read of the threshold drives both the value and the overlay, so the
+                        // preview always depicts the number that was actually recorded
+                        val analysis = analyzeWithOverlay(bmp, thresholdFor(capture.trait))
+                        bmp.recycle()
+
+                        // Chosen inside the lock so concurrent captures cannot claim the same rep.
+                        // The source image rides along on photo_uri, so the value and the image it
+                        // was computed from cannot drift apart.
+                        val rep = if (capture.appendRep) repForNewCapture(capture) else capture.rep
+                        saveObservation(
+                            act, capture.studyId, capture.obsUnit, traitId, rep,
+                            "%.1f".format(Locale.US, analysis.fgcc), uri, capture.location
+                        )
+
+                        analysis.overlay
+                    }
+                }
+            } finally {
+                if (deleteSourceWhenDone) file.delete()
             }
+            if (overlay == null) return@launch
 
-            // Run image analysis on the saved image
-            val overlay = savedUri?.let { uri ->
-                val bmp = loadAndScale(uri, MAX_ANALYSIS_WIDTH)
-                if (bmp != null) {
-                    // One read of the threshold drives both the value and the overlay, so the
-                    // preview always depicts the number that was actually recorded
-                    val analysis = analyzeWithOverlay(bmp, threshold)
-                    bmp.recycle()
-
-                    // Record the value against the original captured context. All DB operations
-                    // happen in this single IO coroutine - no race conditions. The source image
-                    // rides along on photo_uri, so the value and the image it was computed from
-                    // cannot drift apart the way separate keying allowed.
-                    saveObservation(
-                        act, studyId, obsUnit, traitId, rep,
-                        "%.1f".format(analysis.fgcc), uri
-                    )
-
-                    analysis.overlay
-                } else null
-            } ?: return@launch
-
-            // Update UI on main thread
             withContext(Dispatchers.Main) {
-                // The entry, trait or rep can all change while the file write and analysis run.
-                // This result belongs to the context the capture started in, not to whatever is
-                // on screen now - the observation is already saved either way.
-                // NB: the makeImage parameter shadows the currentTrait property, so the live
-                // trait has to come from getCurrentTrait().
-                if (collectActivity.rep != rep ||
-                    getCurrentTrait()?.id != traitId ||
-                    currentRange.uniqueId != obsUnit
+                // The entry or trait can change while the file write and analysis run. This
+                // result belongs to the context the capture started in, not to whatever is on
+                // screen now - the observation is already saved either way.
+                if (getCurrentTrait()?.id != traitId ||
+                    currentRange.uniqueId != capture.obsUnit
                 ) return@withContext
+
+                // A replacing capture only applies to the rep it was taken on. An appended
+                // capture is a new rep, and the reload below moves the view onto it - including
+                // past a rep forced by navigating from the data grid.
+                if (capture.appendRep) {
+                    collectInputView.resetInitialIndex()
+                } else if (collectActivity.rep != capture.rep) {
+                    return@withContext
+                }
 
                 showCapturedImage(overlay)
                 act.updateCurrentTraitStatus(true)
@@ -259,18 +353,36 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
                 // Writing the observation directly bypasses BaseTraitLayout.updateObservation,
                 // which is where every other format advances the entry, so do it here. A capture
                 // that produced no value returns above and must not advance.
-                handleAutoSwitchToNextPlot(currentTrait)
+                handleAutoSwitchToNextPlot(capture.trait)
             }
         }
+    }
 
-        return true
+    /**
+     * The rep a capture is recorded at when the trait takes repeated measures. An empty rep is
+     * filled first - the selected one, then any other - since the repeat view inserts a blank
+     * placeholder for an entry's first rep and for each rep added with its add button. Otherwise
+     * the capture becomes a new rep.
+     */
+    private fun repForNewCapture(capture: CaptureContext): String {
+        val traitId = capture.trait.id
+        return try {
+            val existing = database.getRepeatedValues(capture.studyId, capture.obsUnit, traitId)
+            existing.firstOrNull { it.rep == capture.rep && it.value.isEmpty() }?.rep
+                ?: existing.filter { it.value.isEmpty() }
+                    .minByOrNull { it.rep.toIntOrNull() ?: Int.MAX_VALUE }?.rep
+                ?: database.getNextRep(capture.studyId, capture.obsUnit, traitId)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to look up reps for a new canopy capture", e)
+            database.getNextRep(capture.studyId, capture.obsUnit, traitId)
+        }
     }
 
     /**
      * Mirrors CollectActivity.updateObservation: update the observation already recorded at [rep],
-     * or insert one when there is none. Capturing must not silently add a repeated measure - the
-     * overwrite prompt tells the user the current value is being replaced, and repeats are added
-     * deliberately through the repeat controls, the same as every other trait.
+     * or insert one when there is none. Without repeated measures a capture replaces the current
+     * value, after the overwrite prompt. With them, [repForNewCapture] picks an empty or new rep,
+     * so nothing is replaced.
      */
     private fun saveObservation(
         act: CollectActivity,
@@ -279,12 +391,12 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         traitId: String,
         rep: String,
         value: String,
-        imageUri: Uri
+        imageUri: Uri,
+        location: String
     ) {
         try {
             val dataHelper = act.getDatabase()
             val person = act.person.orEmpty()
-            val location = try { act.locationByPreferences } catch (_: Exception) { "" }
             val existing = observationForRep(studyId, obsUnit, traitId, rep)
 
             if (existing == null) {
@@ -368,8 +480,39 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
 
     // ── View state helpers ────────────────────────────────────────────────────
 
+    /**
+     * Whether a rep's overlay is shown as a thumbnail over the live preview instead of filling
+     * the frame. With repeated measures every capture adds a rep, so the frame is only for aiming
+     * the next shot and the preview has to stay up between captures. The system camera, and the
+     * built-in one with its preview turned off, have no live preview to keep, so they show the
+     * full image.
+     */
+    private fun showsResultAsThumbnail(): Boolean =
+        collectInputView.isRepeatEnabled() && isPreviewable()
+
+    /** Whether the result on screen is in the full frame but belongs in the thumbnail, or the reverse. */
+    private fun isResultMisplaced(): Boolean =
+        if (showsResultAsThumbnail()) showingCapturedImage
+        else thumbnailCard?.visibility == VISIBLE
+
     private fun showCapturedImage(bmp: Bitmap) {
         currentPreviewBitmap = bmp
+
+        if (showsResultAsThumbnail()) {
+            showingCapturedImage = false
+            updatePreviewFrameAspectRatio(previewResolution)
+            capturedImageView?.visibility = GONE
+            capturedImageView?.setImageBitmap(null)
+            // The thumbnail opens the full-screen view itself
+            embiggenButton?.visibility = GONE
+            canopyPreviewView?.visibility = VISIBLE
+            canopyFrameCard?.visibility = VISIBLE
+            thumbnailView?.setImageBitmap(bmp)
+            thumbnailCard?.visibility = VISIBLE
+            return
+        }
+
+        hideThumbnail()
         updatePreviewFrameAspectRatio(bmp.width, bmp.height)
         showingCapturedImage = true
         canopyPreviewView?.visibility = GONE
@@ -387,6 +530,7 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         capturedImageView?.visibility = GONE
         capturedImageView?.setImageBitmap(null)
         embiggenButton?.visibility = GONE
+        hideThumbnail()
         if (isSystemCameraSelected()) {
             canopyPreviewView?.visibility = GONE
             canopyFrameCard?.visibility = GONE
@@ -394,6 +538,11 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
             canopyPreviewView?.visibility = VISIBLE
             canopyFrameCard?.visibility = VISIBLE
         }
+    }
+
+    private fun hideThumbnail() {
+        thumbnailCard?.visibility = GONE
+        thumbnailView?.setImageBitmap(null)
     }
 
     private fun setupSystemCameraCaptureButton() {
@@ -411,8 +560,12 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         super.capture()
     }
 
+    /**
+     * Prompts before a capture replaces the current value. Repeated measures traits never prompt:
+     * each capture adds a rep, and a dialog would strand a user capturing with hardware buttons.
+     */
     private fun captureWithOverwriteWarning(captureImage: () -> Unit) {
-        if (collectInputView.text.isNotEmpty()) {
+        if (!collectInputView.isRepeatEnabled() && collectInputView.text.isNotEmpty()) {
             AlertDialog.Builder(context, R.style.AppAlertDialog)
                 .setTitle(R.string.canopy_cover_overwrite_title)
                 .setMessage(R.string.canopy_cover_overwrite_message)
@@ -443,11 +596,19 @@ class CanopyCoverTraitLayout : PhotoTraitLayout {
         previewLoadJob = background.launch {
             val uriStr = photoUriForRep(studyId, obsUnit, traitId, rep)
 
+            // Decoding and analysis are blocking, so cancel() alone does not stop them. Loads are
+            // replaced often (each layout load, rep change and capture starts one), and finishing
+            // superseded ones doubles the decode work on slower devices.
+            if (!isActive) return@launch
             val bitmap = if (uriStr.isNullOrEmpty()) null else try {
                 loadAndScale(uriStr.toUri(), MAX_ANALYSIS_WIDTH)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load canopy image for rep $rep", e)
                 null
+            }
+            if (!isActive) {
+                bitmap?.recycle()
+                return@launch
             }
             val overlay = bitmap?.let { source ->
                 analyzeWithOverlay(source, thresholdForPreview).overlay

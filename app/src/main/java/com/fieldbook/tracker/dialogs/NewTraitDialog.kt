@@ -1,6 +1,5 @@
 package com.fieldbook.tracker.dialogs
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.DialogInterface
@@ -27,6 +26,9 @@ import com.fieldbook.tracker.traits.formats.TraitFormatParametersAdapter
 import com.fieldbook.tracker.traits.formats.ValidationResult
 import com.fieldbook.tracker.traits.formats.parameters.BaseFormatParameter
 import com.fieldbook.tracker.traits.formats.parameters.CanopySensitivityParameter
+import com.fieldbook.tracker.traits.formats.parameters.CaptureVideoParameter
+import com.fieldbook.tracker.traits.formats.parameters.DefaultToggleParameter
+import com.fieldbook.tracker.traits.formats.parameters.Parameters
 import com.fieldbook.tracker.traits.formats.parameters.ResourceFileParameter
 import com.fieldbook.tracker.traits.formats.ui.ParameterScrollView
 import com.fieldbook.tracker.utilities.SoundHelperImpl
@@ -41,9 +43,7 @@ import com.fieldbook.tracker.traits.formats.parameters.DisplayValueParameter
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class NewTraitDialog(
-    private val activity: Activity,
-) :
+class NewTraitDialog :
     DialogFragment(),
     TraitFormatAdapter.FormatSelectionListener,
     TraitFormatParametersAdapter.TraitFormatAdapterController {
@@ -120,8 +120,22 @@ class NewTraitDialog(
 
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // the trait being edited, flags and save callback are not saved,
+        // so a recreated dialog can't continue; close it instead
+        if (savedInstanceState != null) {
+            showsDialog = false
+            dismissAllowingStateLoss()
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+
+        // closed in onCreate after being recreated, nothing to build
+        if (!showsDialog) return
 
         positiveBtn = (dialog as AlertDialog?)?.getButton(AlertDialog.BUTTON_POSITIVE)
         negativeBtn = (dialog as AlertDialog?)?.getButton(AlertDialog.BUTTON_NEGATIVE)
@@ -291,7 +305,7 @@ class NewTraitDialog(
         val view = layoutInflater.inflate(R.layout.dialog_trait_creator, null)
 
         val builder = AlertDialog.Builder(
-            activity,
+            requireActivity(),
             R.style.AppAlertDialog
         )
 
@@ -339,6 +353,10 @@ class NewTraitDialog(
 
         parametersSv.clear()
 
+        val holders = mutableMapOf<Parameters, BaseFormatParameter.ViewHolder>()
+
+        var captureVideo: CaptureVideoParameter? = null
+
         format.getTraitFormatDefinition().parameters.forEach { parameter ->
 
             val isBrapiTrait = initialTraitObject?.traitDataSource?.let {
@@ -352,13 +370,13 @@ class NewTraitDialog(
 
             if (parameter is ResourceFileParameter) {
 
-                parameter.setActivity(activity)
+                parameter.setActivity(requireActivity())
 
             }
 
             if (parameter is CanopySensitivityParameter) {
 
-                parameter.setActivity(activity)
+                parameter.setActivity(requireActivity())
 
             }
 
@@ -371,8 +389,64 @@ class NewTraitDialog(
                 (holder as? CanopySensitivityParameter.ViewHolder)?.setTestCaptureLauncher(canopyTestCaptureLauncher)
 
                 lockCanopySensitivityIfCollected(holder)
+
+                holders[parameter.parameter] = holder
+
+                if (parameter is CaptureVideoParameter) {
+
+                    captureVideo = parameter
+
+                    lockCaptureVideoIfCollected(holder)
+                }
             }
         }
+
+        captureVideo?.let { hideParametersInVideo(it, holders) }
+    }
+
+    /**
+     * Photo or video can't be switched once the trait has observations, otherwise photos and
+     * videos would be mixed under one trait.
+     */
+    private fun lockCaptureVideoIfCollected(holder: BaseFormatParameter.ViewHolder) {
+
+        val toggle = (holder as? DefaultToggleParameter.ViewHolder)?.toggleButton ?: return
+
+        val traitId = initialTraitObject?.id
+
+        if (traitId.isNullOrEmpty()) return
+
+        lifecycleScope.launch {
+
+            if (traitRepo.getTraitObservations(traitId).isNotEmpty()) {
+
+                toggle.isEnabled = false
+
+            }
+        }
+    }
+
+    /**
+     * Hides the options the format says stop applying in video mode, following the toggle as the
+     * user flips it.
+     */
+    private fun hideParametersInVideo(
+        captureVideo: CaptureVideoParameter,
+        holders: Map<Parameters, BaseFormatParameter.ViewHolder>
+    ) {
+
+        val toggle = (holders[Parameters.CAPTURE_VIDEO] as? DefaultToggleParameter.ViewHolder)
+            ?.toggleButton ?: return
+
+        val apply = { isVideo: Boolean ->
+            captureVideo.hiddenInVideo.forEach { hidden ->
+                holders[hidden]?.itemView?.visibility = if (isVideo) View.GONE else View.VISIBLE
+            }
+        }
+
+        apply(toggle.isChecked)
+
+        toggle.setOnCheckedChangeListener { _, isChecked -> apply(isChecked) }
     }
 
 
@@ -525,18 +599,18 @@ class NewTraitDialog(
 
     private fun askUserToVerifyDismiss() {
 
-        val builder = AlertDialog.Builder(activity, R.style.AppAlertDialog)
+        val builder = AlertDialog.Builder(requireActivity(), R.style.AppAlertDialog)
 
-        builder.setTitle(activity.getString(R.string.dialog_close))
+        builder.setTitle(getString(R.string.dialog_close))
 
-        builder.setMessage(activity.getString(R.string.dialog_confirm))
+        builder.setMessage(getString(R.string.dialog_confirm))
 
-        builder.setPositiveButton(activity.getString(R.string.dialog_yes)) { dialog, _ ->
+        builder.setPositiveButton(getString(R.string.dialog_yes)) { dialog, _ ->
             dialog.dismiss()
             dismiss()
         }
 
-        builder.setNegativeButton(activity.getString(R.string.dialog_no)) { dialog, _ ->
+        builder.setNegativeButton(getString(R.string.dialog_no)) { dialog, _ ->
             dialog.dismiss()
         }
 
@@ -574,7 +648,7 @@ class NewTraitDialog(
 
     /**
      * The trait object passed should already have UI loaded values.
-     * Simply pass these to the DataHelper editTraits function to call SQL update.
+     * Simply pass these to the DataHelper updateTrait function to call SQL update.
      */
     private suspend fun updateDatabaseTrait(traitObject: TraitObject) {
 

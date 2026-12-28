@@ -132,6 +132,23 @@ object TraitAttributes {
         valueType = ValueType.STRING
     )
 
+    val CAPTURE_VIDEO = AttributeDefinition(
+        key = ObservationVariableAttributeDetailsView.CAPTURE_VIDEO,
+        valueType = ValueType.BOOLEAN,
+        defaultValue = "false"
+    )
+
+    val OUTLIER_DETECTION = AttributeDefinition(
+        key = ObservationVariableAttributeDetailsView.OUTLIER_DETECTION,
+        valueType = ValueType.BOOLEAN,
+        defaultValue = "false"
+    )
+
+    val AUTO_ADVANCE_DIGITS = AttributeDefinition(
+        key = ObservationVariableAttributeDetailsView.AUTO_ADVANCE_DIGITS,
+        valueType = ValueType.STRING
+    )
+
     val CAMERA_EXPOSURE_MODE = AttributeDefinition(
         key = ObservationVariableAttributeDetailsView.CAMERA_EXPOSURE_MODE,
         valueType = ValueType.STRING,
@@ -172,8 +189,9 @@ object TraitAttributes {
         USE_DAY_OF_YEAR, CATEGORY_DISPLAY_VALUE, RESOURCE_FILE,
         DECIMAL_PLACES_REQUIRED, MATH_SYMBOLS_ENABLED, ALLOW_MULTICAT, REPEATED_MEASURES,
         AUTO_SWITCH_PLOT, UNIT, INVALID_VALUES, MULTI_MEDIA_AUDIO, MULTI_MEDIA_VIDEO, MULTI_MEDIA_PHOTO,
-        ALLOW_OTHER, CANOPY_SENSITIVITY, DURATION, CAMERA_EXPOSURE_MODE, CAMERA_ISO,
-        CAMERA_EXPOSURE_TIME, CAMERA_AWB_LOCK, CAMERA_SAVE_RAW, CAMERA_ZOOM_RATIO
+        ALLOW_OTHER, CANOPY_SENSITIVITY, DURATION, CAPTURE_VIDEO, OUTLIER_DETECTION, AUTO_ADVANCE_DIGITS,
+        CAMERA_EXPOSURE_MODE, CAMERA_ISO, CAMERA_EXPOSURE_TIME, CAMERA_AWB_LOCK, CAMERA_SAVE_RAW,
+        CAMERA_ZOOM_RATIO
     )
 
     fun byKey(key: String): AttributeDefinition? = ALL.find { it.key == key }

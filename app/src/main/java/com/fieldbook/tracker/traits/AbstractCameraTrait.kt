@@ -16,6 +16,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.FrameLayout
+import android.widget.Toast
 import android.view.ViewGroup
 import androidx.cardview.widget.CardView
 import androidx.documentfile.provider.DocumentFile
@@ -305,27 +306,104 @@ abstract class AbstractCameraTrait :
 
     /**
      * Records an observation whose value is a file name on a connected camera rather than a file
-     * in Field Book's storage. Used when a camera trait has its copy-image setting turned off.
+     * in Field Book's storage. Used when a camera trait has its copy-image setting turned off, and
+     * for videos that stay on the camera.
+     *
+     * Written against [studyId], [obsUnit] and [location] rather than the field and plot on screen:
+     * a recording can finish after the user has left the trait, so the screen cannot identify its
+     * entry.
      */
     protected fun saveFileNameObservation(
+        studyId: String,
         obsUnit: RangeObject,
         traitObj: TraitObject,
-        fileName: String
+        fileName: String,
+        location: String
     ) {
 
-        val studyId = collectActivity.studyId
-
-        val rep = database.getNextRep(studyId, obsUnit.uniqueId, traitObj.id)
-
-        (context as? CollectActivity)?.updateObservation(traitObj, fileName, rep)
+        if (!insertCapture(studyId, obsUnit, traitObj, fileName, location)) {
+            onCaptureSaveFailed(obsUnit, fileName) {
+                saveFileNameObservation(studyId, obsUnit, traitObj, fileName, location)
+            }
+            return
+        }
 
         ui.launch {
 
-            notifyItemInserted(fileName.toUri())
+            if (isOnScreen(studyId, obsUnit, traitObj)) {
+                notifyItemInserted(fileName.toUri())
+            }
 
             (context as CollectActivity).refreshRepeatedValuesToolbarIndicator()
         }
     }
+
+    /**
+     * Inserts a finished capture as the next repeated value and returns whether it is really in the
+     * database. A failed insert only returns an id of -1, so the row is read back.
+     */
+    private fun insertCapture(
+        studyId: String,
+        obsUnit: RangeObject,
+        traitObj: TraitObject,
+        value: String,
+        location: String
+    ): Boolean {
+
+        val plot = obsUnit.uniqueId
+        val person = (activity as? CollectActivity)?.person
+        val rep = database.getNextRep(studyId, plot, traitObj.id)
+
+        val id = database.insertObservation(
+            plot, traitObj.id, value,
+            person, location, "", studyId,
+            null, null, null, rep
+        )
+
+        return database.isObservationSaved(id, value)
+    }
+
+    /**
+     * Tells the user a capture is not in the database and offers to [retry], which runs in the
+     * background. The file itself is safe, so retrying is all it takes once there is storage again.
+     */
+    private fun onCaptureSaveFailed(obsUnit: RangeObject, fileName: String, retry: () -> Unit) {
+
+        Log.e(TAG, "Failed to save $fileName for ${obsUnit.uniqueId}")
+
+        ui.launch {
+
+            val message = context.getString(
+                R.string.camera_save_failed_message, fileName, obsUnit.uniqueId
+            )
+
+            controller.getSoundHelper().playError()
+
+            if (collectActivity.isFinishing || collectActivity.isDestroyed) {
+                Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+
+            AlertDialog.Builder(context, R.style.AppAlertDialog)
+                .setTitle(R.string.dialog_save_failed_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.dialog_save_failed_retry) { _, _ ->
+                    background.launch { retry() }
+                }
+                .setNegativeButton(R.string.dialog_save_failed_dismiss, null)
+                .setCancelable(false)
+                .show()
+        }
+    }
+
+    /**
+     * Whether the screen still shows the entry a capture belongs to. A capture can be saved after
+     * the user has moved on, and refreshing then would reload the gallery and mark the trait status
+     * of whatever is showing now. Call on the main thread.
+     */
+    private fun isOnScreen(studyId: String, obsUnit: RangeObject, traitObj: TraitObject): Boolean =
+        collectActivity.studyId == studyId && currentTrait?.id == traitObj.id &&
+                currentRange?.uniqueId == obsUnit.uniqueId
 
     /**
      * Creates the destination file for an image that will be streamed in rather than handed over
@@ -336,6 +414,7 @@ abstract class AbstractCameraTrait :
      * leave an empty file with a valid observation row pointing at it.
      */
     protected fun createStreamedFile(
+        fieldName: String,
         obsUnit: RangeObject,
         traitObj: TraitObject,
         saveTime: String
@@ -343,13 +422,13 @@ abstract class AbstractCameraTrait :
 
         return try {
 
-            //the trait comes from the capture rather than from currentTrait: a streamed download
-            //takes seconds, and the user can move to another trait while it is in flight
+            //the field and trait come from the capture rather than the screen: a streamed download
+            //takes seconds, and the user can move to another one while it is in flight
             val sanitizedTraitName = FileUtil.sanitizeFileName(traitObj.name)
 
             val name = "${obsUnit.uniqueId}_${sanitizedTraitName}_$saveTime.jpg"
 
-            DocumentTreeUtil.getFieldMediaDirectory(context, sanitizedTraitName)
+            DocumentTreeUtil.getFieldMediaDirectory(context, fieldName, sanitizedTraitName)
                 ?.createFile("*/*", name)
 
         } catch (e: Exception) {
@@ -366,27 +445,27 @@ abstract class AbstractCameraTrait :
      */
     protected fun commitStreamedFile(
         file: DocumentFile,
+        studyId: String,
         obsUnit: RangeObject,
         traitObj: TraitObject,
-        saveTime: String
+        saveTime: String,
+        location: String
     ) {
 
-        val plot = obsUnit.uniqueId
-        val studyId = collectActivity.studyId
-        val person = (activity as? CollectActivity)?.person
-        val location = (activity as? CollectActivity)?.locationByPreferences
-        val rep = database.getNextRep(studyId, plot, traitObj.id)
+        if (!insertCapture(studyId, obsUnit, traitObj, file.uri.toString(), location)) {
+            onCaptureSaveFailed(obsUnit, file.name ?: file.uri.toString()) {
+                commitStreamedFile(file, studyId, obsUnit, traitObj, saveTime, location)
+            }
+            return
+        }
 
-        database.insertObservation(
-            plot, traitObj.id, file.uri.toString(),
-            person, location, "", studyId,
-            null, null, null, rep
-        )
-
-        writeExif(file, studyId, plot, traitObj.id, saveTime)
+        writeExif(file, studyId, obsUnit.uniqueId, traitObj.id, saveTime)
 
         ui.launch {
-            notifyItemInserted(file.uri)
+            //still cropped after a move to another plot, the crop settings belong to the trait
+            if (currentTrait?.id == traitObj.id) {
+                notifyItemInserted(file.uri, markStatus = isOnScreen(studyId, obsUnit, traitObj))
+            }
             (context as CollectActivity).refreshRepeatedValuesToolbarIndicator()
         }
     }
@@ -852,7 +931,11 @@ abstract class AbstractCameraTrait :
         }
     }
 
-    private fun notifyItemInserted(uri: Uri) {
+    /**
+     * @param markStatus false when the item belongs to a plot no longer on screen, whose status the
+     * trait bar is not showing
+     */
+    private fun notifyItemInserted(uri: Uri, markStatus: Boolean = true) {
 
         ui.launch {
 
@@ -876,7 +959,7 @@ abstract class AbstractCameraTrait :
                         } ?: Log.e(TAG, "Failed to open output stream for cropping uri: $uri")
 
                         withContext(Dispatchers.Main) {
-                            loadItems()
+                            loadItems(markStatus)
                         }
                     }
 
@@ -884,22 +967,22 @@ abstract class AbstractCameraTrait :
 
                     requestCropDefinition(currentTrait.id, uri)
 
-                    loadItems()
+                    loadItems(markStatus)
                 }
 
             } else {
 
-                loadItems()
+                loadItems(markStatus)
             }
         }
     }
 
-    private fun loadItems() {
+    private fun loadItems(markStatus: Boolean = true) {
 
         loadAdapterItems()
 
         // update trait status as observation was saved
-        (context as CollectActivity).updateCurrentTraitStatus(true)
+        if (markStatus) (context as CollectActivity).updateCurrentTraitStatus(true)
     }
 
     private fun getSelectedImage(): ImageAdapter.Model? {

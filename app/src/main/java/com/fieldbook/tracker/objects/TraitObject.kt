@@ -105,6 +105,10 @@ class TraitObject {
         get() = attributeValues.getBoolean(TraitAttributes.INVALID_VALUES)
         set(value) = attributeValues.setValue(TraitAttributes.INVALID_VALUES, value.toString())
 
+    var outlierDetection: Boolean
+        get() = attributeValues.getBoolean(TraitAttributes.OUTLIER_DETECTION)
+        set(value) = attributeValues.setValue(TraitAttributes.OUTLIER_DETECTION, value.toString())
+
     var allowOther: Boolean
         get() = attributeValues.getBoolean(TraitAttributes.ALLOW_OTHER)
         set(value) = attributeValues.setValue(TraitAttributes.ALLOW_OTHER, value.toString())
@@ -116,6 +120,22 @@ class TraitObject {
     var duration: String
         get() = attributeValues.getString(TraitAttributes.DURATION)
         set(value) = attributeValues.setValue(TraitAttributes.DURATION, value)
+
+    //camera traits that support it record video instead of taking photos
+    var captureVideo: Boolean
+        get() = attributeValues.getBoolean(TraitAttributes.CAPTURE_VIDEO)
+        set(value) = attributeValues.setValue(TraitAttributes.CAPTURE_VIDEO, value.toString())
+
+    var autoAdvanceDigits: String
+        get() = attributeValues.getString(TraitAttributes.AUTO_ADVANCE_DIGITS)
+        set(value) = attributeValues.setValue(TraitAttributes.AUTO_ADVANCE_DIGITS, value)
+
+    /**
+     * [autoAdvanceDigits] as a number, or null when auto advance is off. Imported trait files can
+     * hold any text, so anything that isn't a whole number of at least 1 counts as off.
+     */
+    val autoAdvanceDigitCount: Int?
+        get() = autoAdvanceDigits.trim().toIntOrNull()?.takeIf { it >= 1 }
 
     var cameraExposureMode: String
         get() = attributeValues.getString(TraitAttributes.CAMERA_EXPOSURE_MODE)
@@ -223,12 +243,15 @@ class TraitObject {
                 autoSwitchPlot == that.autoSwitchPlot &&
                 unit == that.unit &&
                 invalidValues == that.invalidValues &&
+                outlierDetection == that.outlierDetection &&
                 attachAudio == that.attachAudio &&
                 attachPhoto == that.attachPhoto &&
                 attachVideo == that.attachVideo &&
                 allowOther == that.allowOther &&
                 sensitivity == that.sensitivity &&
                 duration == that.duration &&
+                captureVideo == that.captureVideo &&
+                autoAdvanceDigits == that.autoAdvanceDigits &&
                 cameraExposureMode == that.cameraExposureMode &&
                 cameraIso == that.cameraIso &&
                 cameraExposureTimeNs == that.cameraExposureTimeNs &&
@@ -245,8 +268,9 @@ class TraitObject {
             saveImage, useDayOfYear, categoryDisplayValue, resourceFile, synonyms,
             maxDecimalPlaces, mathSymbolsEnabled, allowMulticat, repeatedMeasures,
             autoSwitchPlot, unit, invalidValues, attachAudio, attachPhoto, attachVideo,
-            allowOther, duration, sensitivity, cameraExposureMode, cameraIso,
-            cameraExposureTimeNs, cameraAwbLock, cameraSaveRaw, cameraZoomRatio
+            allowOther, duration, sensitivity, captureVideo, outlierDetection, autoAdvanceDigits,
+            cameraExposureMode, cameraIso, cameraExposureTimeNs, cameraAwbLock, cameraSaveRaw,
+            cameraZoomRatio
         )
     }
 
@@ -281,12 +305,15 @@ class TraitObject {
         t.autoSwitchPlot = this.autoSwitchPlot
         t.unit = this.unit
         t.invalidValues = this.invalidValues
+        t.outlierDetection = this.outlierDetection
         t.attachAudio = this.attachAudio
         t.attachPhoto = this.attachPhoto
         t.attachVideo = this.attachVideo
         t.allowOther = this.allowOther
         t.sensitivity = this.sensitivity
         t.duration = this.duration
+        t.captureVideo = this.captureVideo
+        t.autoAdvanceDigits = this.autoAdvanceDigits
         t.cameraExposureMode = this.cameraExposureMode
         t.cameraIso = this.cameraIso
         t.cameraExposureTimeNs = this.cameraExposureTimeNs
@@ -369,5 +396,10 @@ class TraitObject {
 
     fun isLocalTrait(): Boolean {
         return traitDataSource.isEmpty() || traitDataSource == "local"
+    }
+
+    // traitDataSource can't be used here, it holds the file name for traits imported from a file
+    fun isBrapiTrait(): Boolean {
+        return !externalDbId.isNullOrEmpty()
     }
 }

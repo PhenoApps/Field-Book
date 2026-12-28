@@ -114,6 +114,9 @@ class TraitBoxView : ConstraintLayout {
         if (controller.getPreferences().getBoolean(PreferenceKeys.TRAITS_PROGRESS_BAR, true)) {
             traitsStatusBarRv?.adapter = TraitsStatusAdapter(this)
             traitsStatusBarRv?.layoutManager = getCenteredLayoutManager()
+            // overlapping notifyItemChanged/submitList calls during change animations
+            // crash with "Tmp detached view should be removed"; the status dots don't need animating
+            traitsStatusBarRv?.itemAnimator = null
             traitsStatusBarRv?.visibility = VISIBLE
         } else {
             traitsStatusBarRv?.visibility = GONE
@@ -357,6 +360,9 @@ class TraitBoxView : ConstraintLayout {
     }
 
     fun setSelection(pos: Int) {
+        // no visible traits, CollectActivity finishes in this case
+        if (visibleTraitsList.isEmpty()) return
+
         // if pos is -1, default back to first element
         // pos = -1 if the last used trait was disabled
         currentTrait = visibleTraitsList[if (pos == -1) 0 else pos]

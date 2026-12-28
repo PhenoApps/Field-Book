@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Trascina per spostare l\'elemento.</string>
     <string name="dialog_field_sort_no_attributes_found">Nessun attributo trovato.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Tutti gli attributi sono stati utilizzati.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Elimina tutte le entrate di ordinamento.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Inverte l\'ordine di ordinamento.</string>
     <string name="dialog_field_sort_add_content_description">Apre una finestra di dialogo per aggiungere un nuovo attributo di ordinamento.</string>
     <!-- Modify -->
@@ -264,9 +263,7 @@
     <string name="search_attribute_updated_all">Criterio di ricerca aggiornato per campo/i %1$d</string>
     <string name="search_multiple_matches_found">Trovati %1$d appezzamenti corrispondenti. Visualizzazione del primo.</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">Dato</string>
     <string name="field_data_summary">%1$d osservazioni su %2$d caratteri</string>
-    <string name="field_trait_observation_total">\"%d\" osservazioni</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">Nessun dato da rappresentare graficamente</string>
     <string name="chart_incompatible_format">Questo formato di carattere non può essere grafitato</string>
