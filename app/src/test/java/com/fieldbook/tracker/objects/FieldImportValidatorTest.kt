@@ -4,6 +4,7 @@ import com.fieldbook.tracker.objects.FieldImportError.DuplicateUniqueId
 import com.fieldbook.tracker.objects.FieldImportError.IllegalCharacter
 import com.fieldbook.tracker.objects.FieldImportError.MissingUniqueIds
 import com.fieldbook.tracker.objects.FieldImportError.NoData
+import com.fieldbook.tracker.objects.FieldImportError.ProtectedColumnName
 import com.fieldbook.tracker.objects.FieldImportError.UniqueColumnNotFound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +162,23 @@ class FieldImportValidatorTest {
         val result = FieldImportValidator.validate(arrayOf("plot", "replicate"), listOf(arrayOf("101", "1")), "plot_id")
 
         assertEquals(listOf(UniqueColumnNotFound("plot_id")), result.errors)
+    }
+
+    @Test
+    fun columnNamesThatDifferOnlyByCaseAreDuplicates() {
+        val result = FieldImportValidator.validate(arrayOf("plot_id", "Plot", "plot"), listOf(arrayOf("a", "1", "2")), "plot_id")
+
+        assertEquals(NO_ERRORS, result.errors)
+        assertTrue(result.hasDuplicateColumns)
+        assertEquals(listOf("plot_id", "Plot"), result.columns)
+        assertEquals(listOf("a", "1"), result.rows.single().values)
+    }
+
+    @Test
+    fun protectedColumnNameIsReported() {
+        val result = FieldImportValidator.validate(arrayOf("plot_id", "ID"), listOf(arrayOf("a", "1")), "plot_id")
+
+        assertEquals(listOf(ProtectedColumnName("ID")), result.errors)
     }
 
     @Test

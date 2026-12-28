@@ -103,6 +103,8 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
             DataHelper database = controller.getDatabase();
             database.beginTransaction();
 
+            // every path must end the transaction, an open one holds the shared connection
+            // and blocks every other thread's queries
             try {
                 studyId = database.createField(f, file.getColumns(), false);
 
@@ -123,16 +125,11 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
                 database.endTransaction();
             }
 
-            database.close();
-            database.open();
-
             database.updateImportDate(studyId);
 
         } catch (Exception e) {
             Log.e(TAG, "Field import failed at row " + failedRow, e);
             fail = true;
-            controller.getDatabase().close();
-            controller.getDatabase().open();
         }
 
         return studyId;

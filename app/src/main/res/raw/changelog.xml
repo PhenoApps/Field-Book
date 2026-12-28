@@ -1,5 +1,14 @@
 <changelog>
 
+    <release date="2026-12-28" versionCode="70306" versionName="v7.3.6">
+        <new>Canopy cover trait now allows for repeated measures</new>
+        <bugfix>Bug fixes and enhancements</bugfix>
+    </release>
+
+    <release date="2026-11-24" versionCode="70305" versionName="v7.3.5">
+        <bugfix>Bug fixes and enhancements</bugfix>
+    </release>
+
     <release date="2026-11-17" versionCode="70304" versionName="v7.3.4">
         <bugfix>Bug fixes and enhancements</bugfix>
     </release>

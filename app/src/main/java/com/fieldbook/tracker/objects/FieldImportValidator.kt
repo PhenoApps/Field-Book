@@ -12,6 +12,9 @@ sealed class FieldImportError {
     /** The unique identifier column chosen in the import dialog is not in the file's header. */
     data class UniqueColumnNotFound(val column: String) : FieldImportError()
 
+    /** A column name that Field Book uses itself, see [DataHelper.isProtectedColumnName]. */
+    data class ProtectedColumnName(val column: String) : FieldImportError()
+
     /** The file has a header but no rows with data. */
     object NoData : FieldImportError()
 
@@ -83,12 +86,19 @@ object FieldImportValidator {
             val name = DataHelper.replaceSpecialChars(raw ?: "")
             when {
                 name.isEmpty() -> Unit
-                name in columns -> hasDuplicateColumns = true
+                // sqlite column names are case-insensitive, so Plot and plot are duplicates
+                columns.any { it.equals(name, ignoreCase = true) } -> hasDuplicateColumns = true
                 else -> {
                     columns += name
                     sourceIndices += i
                 }
             }
+        }
+
+        // protected names collide with columns used when switching fields (issue 1478)
+        DataHelper.findProtectedColumnName(columns)?.let {
+            return Result(columns, -1, emptyList(), hasDuplicateColumns,
+                listOf(FieldImportError.ProtectedColumnName(it)))
         }
 
         val uniqueIndex = columns.indexOf(uniqueName)

@@ -37,6 +37,9 @@ object FieldImportErrorMessages {
         is FieldImportError.UniqueColumnNotFound ->
             context.getString(R.string.import_error_unique_column_not_found, bold(error.column))
 
+        is FieldImportError.ProtectedColumnName ->
+            "${context.getString(R.string.import_error_column_name)} ${bold(error.column)}"
+
         is FieldImportError.NoData ->
             context.getString(R.string.import_error_no_data)
 

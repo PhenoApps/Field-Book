@@ -18,6 +18,7 @@ import androidx.preference.PreferenceManager;
 import com.fieldbook.tracker.R;
 import com.fieldbook.tracker.brapi.model.FieldBookImage;
 import com.fieldbook.tracker.brapi.model.Observation;
+import com.fieldbook.tracker.database.dao.FieldInsightsDao;
 import com.fieldbook.tracker.database.dao.GroupDao;
 import com.fieldbook.tracker.database.dao.ObservationDao;
 import com.fieldbook.tracker.database.dao.ObservationUnitAttributeDao;
@@ -29,7 +30,7 @@ import com.fieldbook.tracker.database.dao.spectral.ProtocolDao;
 import com.fieldbook.tracker.database.dao.spectral.SpectralDao;
 import com.fieldbook.tracker.database.dao.StudyDao;
 import com.fieldbook.tracker.database.dao.spectral.UriDao;
-import com.fieldbook.tracker.database.migrators.ObservationMediaMigratorVersion21;
+import com.fieldbook.tracker.database.migrators.ObservationIndexMigratorVersion22;
 import com.fieldbook.tracker.database.views.ObservationVariableAttributeDetailViewCreator;
 import com.fieldbook.tracker.database.models.ObservationModel;
 import com.fieldbook.tracker.database.models.ObservationUnitModel;
@@ -47,6 +48,7 @@ import com.fieldbook.tracker.utilities.GeoJsonUtil;
 import com.fieldbook.tracker.utilities.ZipUtil;
 import com.fieldbook.tracker.utilities.export.SpectralFileProcessor;
 import com.fieldbook.tracker.utilities.export.ValueProcessorFormatAdapter;
+import com.fieldbook.tracker.utilities.sort.FieldSortSpec;
 
 import org.phenoapps.utils.BaseDocumentTreeUtil;
 import org.threeten.bp.OffsetDateTime;
@@ -63,32 +65,44 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
+import javax.inject.Singleton;
 
 import dagger.hilt.android.qualifiers.ApplicationContext;
 
 /**
  * All database related functions are here
  */
+@Singleton
 public class DataHelper {
 
-    public static final int DATABASE_VERSION = ObservationMediaMigratorVersion21.VERSION;
+    public static final int DATABASE_VERSION = ObservationIndexMigratorVersion22.VERSION;
     private static final String DATABASE_NAME = "fieldbook.db";
     public static SQLiteDatabase db;
     private static final String TAG = "Field Book";
     public static final String TIME_FORMAT_PATTERN = "yyyy-MM-dd HH:mm:ss.SSSZZZZZ";
     private Context context;
-    private SimpleDateFormat timeStamp;
 
     private OpenHelper openHelper;
+
+    // one open helper per process, separate helpers each open their own connection to the same
+    // file and block each other on file locks (WAL is disabled), which hangs the main thread
+    private static OpenHelper sharedOpenHelper;
+
+    private static synchronized OpenHelper getSharedOpenHelper(DataHelper helper) {
+        if (sharedOpenHelper == null) {
+            sharedOpenHelper = new OpenHelper(helper);
+        }
+        return sharedOpenHelper;
+    }
 
     private SharedPreferences preferences;
 
@@ -101,24 +115,19 @@ public class DataHelper {
     private final SpectralRepository proto = new SpectralRepository(spectralDao, protocolDao, deviceDao, uriDao);
     private final SpectralFileProcessor spectralFileProcessor = new SpectralFileProcessor(this, proto);
 
-    private SearchQueryBuilder queryBuilder;
-
     private final GroupDao studyGroupDao = new GroupDao(GroupsTable.Type.STUDY);
 
     @Inject
     public DataHelper(@ApplicationContext Context context) {
         try {
-            this.context = context;
+            // the shared open helper outlives callers, don't let it hold an activity
+            Context appContext = context.getApplicationContext();
+            this.context = appContext != null ? appContext : context;
 
-            preferences = PreferenceManager.getDefaultSharedPreferences(context);
+            preferences = PreferenceManager.getDefaultSharedPreferences(this.context);
 
-            queryBuilder = new SearchQueryBuilder(preferences, this);
-
-            openHelper = new OpenHelper(this);
+            openHelper = getSharedOpenHelper(this);
             db = openHelper.getWritableDatabase();
-
-            timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN,
-                    Locale.getDefault());
 
             missingPhoto = BitmapFactory.decodeResource(context.getResources(), R.drawable.trait_photo_missing);
 
@@ -189,6 +198,32 @@ public class DataHelper {
         final Matcher m = p.matcher(s);
 
         return m.find();
+    }
+
+    /**
+     * Checks whether a column name can't be imported as an observation unit attribute (issue 1478).
+     * Attributes become columns of the ObservationUnitProperty table, which has its own id and geo_coordinates.
+     * geo_coordinates is allowed with exact casing only, since it maps to the built-in column.
+     * Compared case-insensitively since sqlite column names are.
+     */
+    public static boolean isProtectedColumnName(String name) {
+
+        if (name.equalsIgnoreCase("id")) return true;
+
+        return name.equalsIgnoreCase("geo_coordinates") && !name.equals("geo_coordinates");
+    }
+
+    /**
+     * @return the first protected column name in the list, or null if none are protected
+     */
+    public static String findProtectedColumnName(Iterable<String> names) {
+
+        for (String name : names) {
+
+            if (name != null && isProtectedColumnName(name)) return name;
+        }
+
+        return null;
     }
 
     /**
@@ -343,7 +378,8 @@ public class DataHelper {
     }
 
     public String getSearchQuery(List<SearchDialogDataModel> dataSet) {
-        return queryBuilder.buildSearchQuery(dataSet);
+        // built per search, the builder caches the current field's id column names
+        return new SearchQueryBuilder(preferences, this).buildSearchQuery(dataSet);
     }
 
     /**
@@ -373,6 +409,17 @@ public class DataHelper {
         open();
 
         return ObservationDao.Companion.getRep(studyId, plot, traitDbId) + 1;
+    }
+
+    /**
+     * Highest rep of each unit and trait in the study, keyed by (observation unit id, trait id).
+     */
+    @NonNull
+    public Map<kotlin.Pair<String, String>, Integer> getMaxReps(String studyId) {
+
+        open();
+
+        return ObservationDao.Companion.getMaxReps(studyId);
     }
 
     @NonNull
@@ -566,6 +613,11 @@ public class DataHelper {
         return ObservationUnitDao.Companion.getBySearchAttribute(studyId, searchValue);
     }
 
+    public Map<Integer, List<kotlin.Pair<String, String>>> getObservationUnitSearchAttributeValues() {
+        open();
+        return ObservationUnitDao.Companion.getSearchAttributeValues();
+    }
+
     public void updateImage(FieldBookImage image) {
 
         open();
@@ -731,35 +783,9 @@ public class DataHelper {
 
     public FieldObject getFieldObject(Integer studyId) {
 
-        return getFieldObject(studyId, true);
-    }
-
-    /**
-     * Loads a study. Its trait details carry every observation value recorded against the study,
-     * so callers that never read them should pass false rather than paying to build and discard
-     * them.
-     */
-    public FieldObject getFieldObject(Integer studyId, boolean loadTraitDetails) {
-
         open();
 
-        List<FieldObject.TraitDetail> traitDetails = loadTraitDetails
-                ? getTraitDetailsForStudy(studyId)
-                : Collections.emptyList();
-
-        return StudyDao.Companion.getFieldObject(
-                studyId,
-                traitDetails
-        );
-    }
-
-    public List<FieldObject.TraitDetail> getTraitDetailsForStudy(Integer studyId) {
-
-        open();
-
-        String sortOrder = preferences.getString(GeneralKeys.TRAITS_LIST_SORT_ORDER, "position");
-
-        return StudyDao.Companion.getTraitDetailsForStudy(studyId, sortOrder);
+        return StudyDao.Companion.getFieldObject(studyId);
     }
 
     /**
@@ -916,6 +942,26 @@ public class DataHelper {
      * between ranges on screen
      * //TODO add catch here for sqlite error
      */
+    /**
+     * For each observation unit in the study, the ids of the given traits that have a value.
+     */
+    public Map<Integer, Set<String>> getCollectedTraitIdsByUnit(int studyId, List<String> traitIds) {
+
+        open();
+
+        return ObservationDao.Companion.getCollectedTraitIdsByUnit(studyId, traitIds);
+    }
+
+    /**
+     * Returns the observation unit ids in the current field whose unique id column equals value.
+     */
+    public Set<Integer> getObservationUnitIdsByUniqueValue(String uniqueName, String value) {
+
+        open();
+
+        return ObservationUnitPropertyDao.Companion.getIdsByUniqueValue(uniqueName, value);
+    }
+
     public RangeObject getRange(String first, String second, String unique, int id) {
 
         open();
@@ -1011,30 +1057,6 @@ public class DataHelper {
     }
 
     /**
-     * V2 - Edit existing trait
-     */
-    public long editTraits(String traitDbId, String trait, String traitAlias,String format, String defaultValue,
-                           String minimum, String maximum, String details, String categories,
-                           Boolean closeKeyboardOnOpen,
-                           Boolean saveImage,
-                           Boolean cropImage, Boolean useDayOfYear, Boolean categoryDisplayValue, String resourceFile,
-                           List<String> synonyms, String decimalPlacesRequired, Boolean mathSymbolsEnabled,
-                           Boolean allowMulticat, Boolean repeatMeasure, Boolean autoSwitchPlot, String unit,
-                           Boolean invalidValues,
-                           Boolean multiMediaPhoto,
-                           Boolean multiMediaAudio,
-                           Boolean multiMediaVideo) {
-
-        open();
-
-        return ObservationVariableDao.Companion.editTraits(traitDbId, trait, traitAlias, format, defaultValue,
-                minimum, maximum, details, categories, closeKeyboardOnOpen, cropImage,
-                saveImage, useDayOfYear, categoryDisplayValue, resourceFile, synonyms, decimalPlacesRequired,
-                mathSymbolsEnabled, allowMulticat, repeatMeasure, autoSwitchPlot, unit, invalidValues,
-                multiMediaPhoto, multiMediaAudio, multiMediaVideo);
-    }
-
-    /**
      * Warning: This method should be used cautiously when trait names are mutable.
      * It is currently safe for checking trait name uniqueness.
      * It is also used in SearchDialog, where renaming the trait would invalidate the search query.
@@ -1074,14 +1096,7 @@ public class DataHelper {
 
         open();
 
-        return ObservationVariableDao.Companion.editTraits(trait.getId(), trait.getName(), trait.getAlias(),
-                trait.getFormat(), trait.getDefaultValue(), trait.getMinimum(), trait.getMaximum(),
-                trait.getDetails(), trait.getCategories(), trait.getCloseKeyboardOnOpen(), trait.getCropImage(),
-                trait.getSaveImage(),
-                trait.getUseDayOfYear(), trait.getCategoryDisplayValue(), trait.getResourceFile(), trait.getSynonyms(),
-                trait.getMaxDecimalPlaces(), trait.getMathSymbolsEnabled(), trait.getAllowMulticat(),
-                trait.getRepeatedMeasures(), trait.getAutoSwitchPlot(), trait.getUnit(), trait.getInvalidValues(),
-                trait.getAttachPhoto(), trait.getAttachVideo(), trait.getAttachAudio());
+        return ObservationVariableDao.Companion.updateTrait(trait);
     }
 
     public boolean checkUnique(HashMap<String, String> values) {
@@ -1103,6 +1118,13 @@ public class DataHelper {
 
     public void updateImportDate(int studyId) {
         StudyDao.Companion.updateImportDate(studyId);
+    }
+
+    public void updateStudyDbLevels(String studyDbId, String levels) {
+
+        open();
+
+        StudyDao.Companion.updateStudyDbLevels(studyDbId, levels);
     }
 
     public void updateEditDate(int studyId) {
@@ -1233,7 +1255,10 @@ public class DataHelper {
 
         open();
 
-        return StudyDao.Companion.createField(e, timeStamp.format(Calendar.getInstance().getTime()), columns, fromBrapi);
+        String timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN, Locale.getDefault())
+                .format(Calendar.getInstance().getTime());
+
+        return StudyDao.Companion.createField(e, timeStamp, columns, fromBrapi);
     }
 
     public void createFieldData(int studyId, List<String> columns, List<String> data) {
@@ -1243,12 +1268,26 @@ public class DataHelper {
         StudyDao.Companion.createFieldData(studyId, columns, data);
     }
 
+    public void createFieldDataRows(int studyId, List<String> columns, List<List<String>> rows) {
+
+        open();
+
+        StudyDao.Companion.createFieldDataRows(studyId, columns, rows);
+    }
+
     /**
      * Delete all tables
      */
 
     public void deleteDatabase() {
+
+        // the connection is shared and outlives the activities, left open it would keep
+        // reading and writing the deleted file until the process ends
+        close();
+
         context.deleteDatabase(DATABASE_NAME);
+
+        open();
     }
 
     /**
@@ -1455,11 +1494,70 @@ public class DataHelper {
         StudyDao.Companion.updateStudySort(sortString, studyId);
     }
 
+    /**
+     * Saves a field's entry sort. The direction now lives in the sort itself, so the legacy per-field preference is removed.
+     */
+    public void updateStudySort(FieldSortSpec sortSpec, int studyId) {
+
+        updateStudySort(sortSpec.encode(), studyId);
+
+        deleteFieldSortOrder(studyId);
+
+        // cached data grid snapshots hold their rows in sort order
+        ObservationChangeTracker.INSTANCE.markChanged();
+    }
+
+    public FieldSortSpec getStudySort(int studyId) {
+
+        open();
+
+        return ObservationUnitPropertyDao.Companion.getSortSpec(context, studyId);
+    }
+
+    /**
+     * Every observation unit of a study in import order, with the value of each attribute in the same order as attributes.
+     */
+    public List<String[]> getObservationUnitAttributeValues(int studyId, List<String> attributes) {
+
+        open();
+
+        return ObservationUnitPropertyDao.Companion.getAttributeValues(studyId, attributes);
+    }
+
     public String[] getAllObservationUnitAttributeNames(int studyId) {
 
         open();
 
         return ObservationUnitAttributeDao.Companion.getAllNames(studyId);
+    }
+
+    /** Observations with a value, then traits that have one, as the insights screen counts them. */
+    public kotlin.Pair<Integer, Integer> getFieldInsightsCounts(int studyId) {
+
+        open();
+
+        return FieldInsightsDao.Companion.getCounts(studyId);
+    }
+
+    public List<FieldInsightsDao.ObservationRow> getFieldInsightsObservations(int studyId) {
+
+        open();
+
+        return FieldInsightsDao.Companion.getObservations(studyId);
+    }
+
+    public List<FieldInsightsDao.UnitRow> getFieldInsightsUnits(int studyId) {
+
+        open();
+
+        return FieldInsightsDao.Companion.getUnits(studyId);
+    }
+
+    public List<FieldInsightsDao.AttributeRow> getFieldInsightsAttributes(int studyId) {
+
+        open();
+
+        return FieldInsightsDao.Companion.getAttributes(studyId);
     }
 
     public void beginTransaction() {
@@ -1551,6 +1649,13 @@ public class DataHelper {
         return ObservationDao.Companion.getAllRepeatedValues(studyId, plotId, traitDbId);
     }
 
+    public ObservationDao.NumericReference getNumericValuesForTrait(String studyId, String traitDbId, String excludePlotId) {
+
+        open();
+
+        return ObservationDao.Companion.getNumericValuesForTrait(studyId, traitDbId, excludePlotId);
+    }
+
     public java.util.Map<kotlin.Pair<String, String>, ObservationDao.RepeatSummary> getBatchRepeatSummaries(String studyId) {
 
         open();
@@ -1577,6 +1682,13 @@ public class DataHelper {
         open();
 
         ObservationDao.Companion.deleteAllForStudy(studyId);
+    }
+
+    public void replaceAllObservationsForStudy(String studyId, List<ObservationDao.NewObservation> observations) {
+
+        open();
+
+        ObservationDao.Companion.replaceAllForStudy(studyId, observations);
     }
 
     /**
@@ -1616,6 +1728,16 @@ public class DataHelper {
             db.rawQuery("PRAGMA foreign_keys=ON;", null).close();
 
             observationVariableAttributeViewCreator.createViews(db);
+
+            //the field table persists between launches, index tables created before the index existed
+            try (Cursor c = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    new String[] { Migrator.sObservationUnitPropertyViewName })) {
+                if (c.moveToFirst()) {
+                    StudyDao.Companion.createObservationUnitPropertyIndex(db);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to index ObservationUnitProperty", e);
+            }
         }
 
         @Override
@@ -1902,6 +2024,11 @@ public class DataHelper {
             if (oldVersion <= 20 && newVersion >= 21) {
 
                 Migrator.Companion.migrateToVersion21(db);
+            }
+
+            if (oldVersion <= 21 && newVersion >= 22) {
+
+                Migrator.Companion.migrateToVersion22(db);
             }
         }
     }

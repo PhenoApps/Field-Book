@@ -8,10 +8,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Photo traits can now capture RAW, adjust exposure, and modify white balance (https://github.com/PhenoApps/Field-Book/pull/1549)
+- New optional auto advance for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1553)
+- New Insights view in Field Details (https://github.com/PhenoApps/Field-Book/pull/1566)
+- New optional outlier detection for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1563)
+- New optional fuzzy search to help identify entries from malformed barcodes (https://github.com/PhenoApps/Field-Book/pull/1550)
+- New setting to capture device logs for debugging (https://github.com/PhenoApps/Field-Book/pull/1546)
+- Categories in categorical traits can now be reordered (https://github.com/PhenoApps/Field-Book/pull/1567)
+- Icons for BrAPI-imported traits now include a server badge (https://github.com/PhenoApps/Field-Book/pull/1551)
+- Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
+- Field sort dialog now has natural sort and serpentine options (https://github.com/PhenoApps/Field-Book/pull/1564)
+- BrAPI import now allows multiple levels to imported simultaneously (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import can filter studies by server lists (https://github.com/PhenoApps/Field-Book/pull/1547)
 
 ### Changed
+- Field import and export now handle duplicate, blank, and conflicting column names (https://github.com/PhenoApps/Field-Book/pull/1552)
+- Field treatment factors now imported via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1554)
+- Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
+- BrAPI import UI improved significantly (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import query optimizations (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import can now import existing observations (https://github.com/PhenoApps/Field-Book/pull/1547)
 
 ### Fixed
+- GoPro bug fixes and optimizations (https://github.com/PhenoApps/Field-Book/pull/1568)
+
+## [v7.3.6] - 2026-12-28
+
+### Added
+- Canopy cover trait now allows for repeated measures (https://github.com/PhenoApps/Field-Book/pull/1585)
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1584)
+
+## [v7.3.5] - 2026-11-24
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1583)
 
 ## [v7.3.4] - 2026-11-17
 
@@ -1021,3 +1053,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [v7.3.2]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.2
 [v7.3.3]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.3
 [v7.3.4]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.4
+[v7.3.5]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.5
+[v7.3.6]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.6
