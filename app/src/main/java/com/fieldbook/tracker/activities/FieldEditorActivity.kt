@@ -72,16 +72,12 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
 
     private lateinit var fieldFile: FieldFileObject.FieldFileBase
     private lateinit var unique: Spinner
-
-    // file position of each column offered in the unique spinner, which leaves out empty and duplicate columns
-    private var columnPositions: List<Int> = emptyList()
     private lateinit var mGpsTracker: GPSTracker
 
     private val importRunnable = Runnable {
         ImportRunnableTask(
             this@FieldEditorActivity,
             fieldFile,
-            columnPositions[unique.selectedItemPosition],
             unique.selectedItem.toString()
         ).execute(0)
     }
@@ -750,11 +746,6 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
     }
 
     private fun loadFile(fieldFile: FieldFileObject.FieldFileBase) {
-        if (fieldFile.openFailed) {
-            Utils.makeToast(this, getString(R.string.act_field_editor_file_open_failed))
-            return
-        }
-
         val importColumns = fieldFile.columns ?: run {
             // in some cases getColumns is returning null, so print an error message to the user
             val message = if (fieldFile.isTooLarge) {
@@ -766,13 +757,18 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
             return
         }
 
+        // reading the columns opens the file, so a corrupt or protected file is only known to have failed now
+        if (fieldFile.openFailed) {
+            Utils.makeToast(this, getString(R.string.act_field_editor_file_open_failed))
+            return
+        }
+
         // replace specials and emptys and add them to the actual columns list to be displayed
         val actualColumns = ArrayList<String>()
-        val positions = ArrayList<Int>()
 
         // define flag to let the user know characters were replaced at the end of the loop
         var hasSpecialCharacters = false
-        importColumns.forEachIndexed { position, columnName ->
+        for (columnName in importColumns) {
 
             // replace the special characters, only add to the actual list if it is not empty
             val name = if (DataHelper.hasSpecialChars(columnName)) {
@@ -789,7 +785,6 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
             // sqlite column names are case-insensitive, so Plot and plot are duplicates
             if (name.isNotEmpty() && actualColumns.none { it.equals(name, ignoreCase = true) }) {
                 actualColumns.add(name)
-                positions.add(position)
             }
         }
 
@@ -797,7 +792,6 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
             if (hasSpecialCharacters) {
                 Utils.makeToast(this, getString(R.string.import_error_columns_replaced))
             }
-            columnPositions = positions
             importDialog(actualColumns.toTypedArray())
         } else {
             Toast.makeText(

@@ -1,11 +1,14 @@
 package com.fieldbook.tracker.async;
 
+import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.AsyncTask;
 import android.text.Html;
+import android.util.Log;
 
+import androidx.annotation.StringRes;
 import androidx.preference.PreferenceManager;
 
 import com.fieldbook.tracker.R;
@@ -13,33 +16,41 @@ import com.fieldbook.tracker.activities.CollectActivity;
 import com.fieldbook.tracker.database.DataHelper;
 import com.fieldbook.tracker.interfaces.FieldAdapterController;
 import com.fieldbook.tracker.objects.FieldFileObject;
+import com.fieldbook.tracker.objects.FieldImportError;
+import com.fieldbook.tracker.objects.FieldImportErrorMessages;
+import com.fieldbook.tracker.objects.FieldImportValidator;
 import com.fieldbook.tracker.objects.FieldObject;
 import com.fieldbook.tracker.preferences.GeneralKeys;
 import com.fieldbook.tracker.utilities.Utils;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
+
+    private static final String TAG = "ImportRunnableTask";
+
     ProgressDialog dialog;
 
     WeakReference<Context> mContext;
     FieldAdapterController controller;
     FieldFileObject.FieldFileBase mFieldFile;
     String unique;
-    int idColPosition;
     SharedPreferences preferences;
 
-    int lineFail = -1;
+    /** Problems in the file, or ids another field already uses; any of these stops the import. */
+    private List<FieldImportError> errors = Collections.emptyList();
+    /** Set when the rows don't fit in memory. */
+    private boolean tooLarge = false;
     boolean fail;
-    boolean uniqueFail;
     boolean containsDuplicates = false;
     boolean fieldNameExists = false;
-    String protectedColumnName = null;
 
-    public ImportRunnableTask(Context context, FieldFileObject.FieldFileBase fieldFile,
-                              int idColPosition, String unique) {
+    public ImportRunnableTask(Context context, FieldFileObject.FieldFileBase fieldFile, String unique) {
 
         mFieldFile = fieldFile;
 
@@ -51,7 +62,6 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
         preferences = PreferenceManager.getDefaultSharedPreferences(context);
 
-        this.idColPosition = idColPosition;
         this.unique = unique;
     }
 
@@ -76,136 +86,76 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
         int studyId = -1;
 
         try {
-            if (!verifyUniqueColumn(mFieldFile)) {
-                uniqueFail = true;
-                return 0;
+            FieldImportValidator.Result file = FieldImportValidator.read(mFieldFile, unique);
+            containsDuplicates = file.getHasDuplicateColumns();
+
+            errors = file.getErrors();
+            if (errors.isEmpty()) {
+                errors = findIdsInUse(file.getUniqueIds());
             }
-
-            if (mFieldFile.hasSpecialCharacters()) {
-                return 0;
-            }
-
-            mFieldFile.open();
-            String[] data;
-            String[] columns = mFieldFile.readNext();
-            ArrayList<String> nonEmptyColumns = new ArrayList<>();
-            ArrayList<Integer> nonEmptyIndices = new ArrayList<>();
-
-            int uniqueIndex = -1;
-            int primaryIndex = -1;
-            int secondaryIndex = -1;
-
-            //match and delete special characters from header line
-            for (int i = 0; i < columns.length; i++) {
-
-                String header = columns[i];
-
-                if (DataHelper.hasSpecialChars(header)) {
-                    columns[i] = DataHelper.replaceSpecialChars(header);
-                }
-
-                //populate an array of indices that have a non empty column
-                //later we will only add data rows with the non empty columns
-                //also find the unique/primary/secondary indices
-                //later we will skip the rows if these are not present
-                if (!columns[i].isEmpty()) {
-
-                    //sqlite column names are case-insensitive, so Plot and plot are duplicates
-                    if (!containsIgnoreCase(nonEmptyColumns, columns[i])) {
-                        nonEmptyColumns.add(columns[i]);
-                        nonEmptyIndices.add(i);
-
-                        if (columns[i].equals(unique)) {
-                            uniqueIndex = i;
-                        }
-
-                    } else containsDuplicates = true;
-                }
-            }
-
-            //protected names collide with columns used when switching fields (issue 1478)
-            protectedColumnName = DataHelper.findProtectedColumnName(nonEmptyColumns);
-            if (protectedColumnName != null) {
-                mFieldFile.close();
-                return -1;
+            if (!errors.isEmpty()) {
+                return studyId;
             }
 
             FieldObject f = mFieldFile.createFieldObject();
             f.setUniqueId(unique);
 
-            controller.getDatabase().beginTransaction();
-
-            int line = 0;
+            DataHelper database = controller.getDatabase();
+            database.beginTransaction();
 
             // every path must end the transaction, an open one holds the shared connection
             // and blocks every other thread's queries
             try {
-
-                studyId = controller.getDatabase().createField(f, nonEmptyColumns, false);
+                studyId = database.createField(f, file.getColumns(), false);
 
                 if (studyId == -1) {
                     fieldNameExists = true;
-                    throw new RuntimeException();
+                    return studyId;
                 }
 
-                //start iterating over all the rows of the csv file only if we found the u/p/s indices
-                if (uniqueIndex > -1) {
+                database.createFieldDataRows(studyId, file.getColumns(), file.getRowValues());
 
-                    while (true) {
-                        data = mFieldFile.readNext();
-                        if (data == null)
-                            break;
-
-                        //only load the row if it contains u/p/s data
-                        int rowSize = data.length;
-
-                        //ensure next check won't cause an AIOB
-                        if (rowSize > uniqueIndex) {
-
-                            //check that all u/p/s strings are not empty
-                            if (!data[uniqueIndex].isEmpty()) {
-
-                                ArrayList<String> nonEmptyData = new ArrayList<>();
-                                for (int j = 0; j < data.length; j++) {
-                                    if (nonEmptyIndices.contains(j)) {
-                                        nonEmptyData.add(data[j]);
-                                    }
-                                }
-
-                                controller.getDatabase().createFieldData(studyId, nonEmptyColumns, nonEmptyData);
-
-                            }
-                        }
-
-                        line++;
-                    }
-                }
-
-                controller.getDatabase().setTransactionSuccessfull();
-
-            } catch (Exception e) {
-
-                lineFail = line;
-
-                throw e;
+                database.setTransactionSuccessfull();
 
             } finally {
-
-                controller.getDatabase().endTransaction();
-
+                database.endTransaction();
             }
 
-            mFieldFile.close();
-
-            controller.getDatabase().updateImportDate(studyId);
+            database.updateImportDate(studyId);
 
         } catch (Exception e) {
-            e.printStackTrace();
+            Log.e(TAG, "Field import failed", e);
+            fail = true;
+        } catch (OutOfMemoryError oom) {
+            // every row is held in memory until the whole file has been checked
+            Log.e(TAG, "Field file is too large to import", oom);
+            tooLarge = true;
             fail = true;
         }
 
-
         return studyId;
+    }
+
+    /**
+     * @return one error per existing field that already uses some of {@code ids}, listing them in file order
+     */
+    private List<FieldImportError> findIdsInUse(List<String> ids) {
+        Map<String, String> fieldById = controller.getDatabase().getFieldAliasesForIds(ids);
+        if (fieldById.isEmpty()) return Collections.emptyList();
+
+        Map<String, List<String>> idsByField = new LinkedHashMap<>();
+        for (String id : ids) {
+            String field = fieldById.get(id);
+            if (field != null) {
+                idsByField.computeIfAbsent(field, k -> new ArrayList<>()).add(id);
+            }
+        }
+
+        List<FieldImportError> inUse = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : idsByField.entrySet()) {
+            inUse.add(new FieldImportError.UniqueIdsExist(entry.getKey(), entry.getValue()));
+        }
+        return inUse;
     }
 
     @Override
@@ -213,41 +163,21 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
         Context context = mContext.get();
 
-        if (dialog.isShowing())
+        if (dialog != null && dialog.isShowing())
             dialog.dismiss();
 
-        if (protectedColumnName != null) {
-            SharedPreferences.Editor ed = preferences.edit();
-            ed.putString(GeneralKeys.FIELD_FILE, null);
-            ed.putBoolean(GeneralKeys.IMPORT_FIELD_FINISHED, false);
-            ed.apply();
-            if (context != null) {
-                Utils.makeToast(context, context.getString(R.string.import_error_column_name) + " \"" + protectedColumnName + "\"");
+        if (fail || fieldNameExists || !errors.isEmpty()) {
+            if (result != -1) {
+                controller.getDatabase().deleteField(result);
             }
-            return;
-        }
-
-        if (fail | uniqueFail | mFieldFile.hasSpecialCharacters()) {
-            controller.getDatabase().deleteField(result);
             SharedPreferences.Editor ed = preferences.edit();
             ed.putString(GeneralKeys.FIELD_FILE, null);
             ed.putBoolean(GeneralKeys.IMPORT_FIELD_FINISHED, false);
             ed.apply();
-        }
 
-        if (containsDuplicates) {
-            Utils.makeToast(context, context.getString(R.string.import_runnable_duplicates_skipped));
-        }
-
-        if (fieldNameExists) {
-            Utils.makeToast(context, context.getString(R.string.import_runnable_field_name_exists));
-        } else if (fail) {
-            Utils.makeToast(context, context.getString(R.string.import_runnable_create_field_data_failed, lineFail));
-            //makeToast(getString(R.string.import_error_general));
-        } else if (uniqueFail && context != null) {
-            Utils.makeToast(context,context.getString(R.string.import_error_unique));
-        } else if (mFieldFile.hasSpecialCharacters()) {
-            Utils.makeToast(context,context.getString(R.string.import_error_unique_characters_illegal));
+            if (context != null) {
+                showAlertDialog(context, R.string.import_error_title, failureMessage(context));
+            }
         } else {
             SharedPreferences.Editor ed = preferences.edit();
 
@@ -274,22 +204,35 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
                 e.printStackTrace();
 
             }
+
+            if (containsDuplicates && context != null) {
+                showAlertDialog(context, R.string.import_warning_title,
+                        context.getString(R.string.import_runnable_duplicates_skipped));
+            }
         }
     }
 
-    private static boolean containsIgnoreCase(ArrayList<String> list, String value) {
-        for (String s : list) {
-            if (s.equalsIgnoreCase(value)) return true;
-        }
-        return false;
-    }
-
-    private boolean verifyUniqueColumn(FieldFileObject.FieldFileBase fieldFile) {
-        HashMap<String, String> check = fieldFile.getColumnSet(idColPosition);
-        if (check.isEmpty()) {
-            return false;
+    private CharSequence failureMessage(Context context) {
+        if (fieldNameExists) {
+            return context.getString(R.string.import_runnable_field_name_exists);
+        } else if (!errors.isEmpty()) {
+            return FieldImportErrorMessages.format(context, errors);
+        } else if (tooLarge) {
+            // spreadsheets need far more memory than the same data as csv
+            return context.getString(mFieldFile.isCSV()
+                    ? R.string.import_error_file_too_large
+                    : R.string.act_field_editor_file_too_large);
         } else {
-            return controller.getDatabase().checkUnique(check);
+            return context.getString(R.string.act_field_editor_load_file_failed);
         }
+    }
+
+    private void showAlertDialog(Context context, @StringRes int title, CharSequence message) {
+        new AlertDialog.Builder(context, R.style.AppAlertDialog)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> dialog.dismiss())
+                .setCancelable(false)
+                .show();
     }
 }
