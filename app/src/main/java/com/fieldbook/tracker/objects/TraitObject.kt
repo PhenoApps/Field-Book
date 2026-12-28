@@ -340,4 +340,9 @@ class TraitObject {
     fun isLocalTrait(): Boolean {
         return traitDataSource.isEmpty() || traitDataSource == "local"
     }
+
+    // traitDataSource can't be used here, it holds the file name for traits imported from a file
+    fun isBrapiTrait(): Boolean {
+        return !externalDbId.isNullOrEmpty()
+    }
 }
