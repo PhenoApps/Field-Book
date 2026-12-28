@@ -85,6 +85,30 @@ class OutlierDetectorTest {
     }
 
     @Test
+    fun nearlyIdenticalValuesAllowNearbyValues() {
+
+        // spread is about 0.02, so it is raised to 1 and the interval is about 1.59 to 8.41
+        val reference = List(99) { 5.0 } + 6.0
+
+        assertFalse(OutlierDetector.isOutlier(4.0, reference))
+        assertFalse(OutlierDetector.isOutlier(6.0, reference))
+        assertFalse(OutlierDetector.isOutlier(8.0, reference))
+        assertTrue(OutlierDetector.isOutlier(9.0, reference))
+        assertTrue(OutlierDetector.isOutlier(50.0, reference))
+    }
+
+    @Test
+    fun minimumSpreadFollowsDecimalPlaces() {
+
+        // spread is raised to 0.1, interval is about 4.66 to 5.34
+        val reference = List(99) { 5.0 } + 5.1
+
+        assertFalse(OutlierDetector.isOutlier(5.3, reference))
+        assertTrue(OutlierDetector.isOutlier(5.4, reference))
+        assertTrue(OutlierDetector.isOutlier(6.0, reference))
+    }
+
+    @Test
     fun identicalReferenceValuesNeverFlag() {
 
         val reference = List(20) { 7.0 }

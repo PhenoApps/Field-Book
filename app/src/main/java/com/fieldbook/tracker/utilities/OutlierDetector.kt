@@ -1,6 +1,8 @@
 package com.fieldbook.tracker.utilities
 
+import java.math.BigDecimal
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -52,10 +54,14 @@ object OutlierDetector {
 
         val sorted = reference.sorted()
         val center = quantile(sorted, 0.5)
-        val scale = robustScale(sorted, center)
+        val spread = robustScale(sorted, center)
 
         // every reference value is the same, so there is no spread to compare against
-        if (scale == 0.0) return false
+        if (spread == 0.0) return false
+
+        // when nearly all values are the same the spread is close to zero, and without a floor
+        // the next recordable value (a 6 among mostly 5s) would be flagged
+        val scale = maxOf(spread, precision(sorted))
 
         val limit = tQuantile(n - 1) * scale * sqrt(1.0 + 1.0 / n)
 
@@ -77,6 +83,16 @@ object OutlierDetector {
 
         val mean = sorted.average()
         return sorted.map { abs(it - mean) }.average() * MEAN_AD_TO_SIGMA
+    }
+
+    /**
+     * The smallest step the values were recorded in: 1 for whole numbers, 0.1 for one decimal place.
+     */
+    private fun precision(values: List<Double>): Double {
+
+        val decimalPlaces = values.maxOf { BigDecimal.valueOf(it).stripTrailingZeros().scale() }
+
+        return 10.0.pow(-decimalPlaces.coerceAtLeast(0))
     }
 
     /**

@@ -209,6 +209,10 @@ public class CollectActivity extends ThemedActivity
     // only these are checked, so values saved earlier (or already accepted) never re-prompt
     private final Set<Long> pendingOutlierChecks = Collections.synchronizedSet(new HashSet<>());
 
+    // true while the invalid value or outlier dialog is open; holding an entry arrow keeps
+    // requesting navigation, which would otherwise open another dialog on every repeat
+    private boolean navigationPromptShowing = false;
+
     private static class PendingMedia {
         String type = null;
         String path = null;
@@ -760,6 +764,8 @@ public class CollectActivity extends ThemedActivity
     @Override
     public void navigateIfDataIsValid(@Nullable String data, @NonNull Function0<Unit> onValidNavigation) {
 
+        if (navigationPromptShowing) return;
+
         if (validateData(data)) {
 
             Long outlierId = getOutlierObservationId(data);
@@ -768,13 +774,17 @@ public class CollectActivity extends ThemedActivity
 
                 new OutlierValueDialog(this).show(
                         () -> {
+                            navigationPromptShowing = false;
                             pendingOutlierChecks.remove(outlierId);
                             onValidNavigation.invoke();
                         },
                         () -> {
                             // do not navigate or delete observation
+                            navigationPromptShowing = false;
                         }
                 );
+
+                navigationPromptShowing = true;
 
                 return;
             }
@@ -792,11 +802,17 @@ public class CollectActivity extends ThemedActivity
         if (currentTrait.getInvalidValues()) {
 
             new InvalidValueDialog(this).show(
-                    onValidNavigation::invoke,
+                    () -> {
+                        navigationPromptShowing = false;
+                        onValidNavigation.invoke();
+                    },
                     () -> {
                         // do not navigate or delete observation
+                        navigationPromptShowing = false;
                     }
             );
+
+            navigationPromptShowing = true;
 
         }
     }
