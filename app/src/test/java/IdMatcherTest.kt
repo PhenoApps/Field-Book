@@ -73,6 +73,15 @@ class IdMatcherTest {
     }
 
     @Test
+    fun veryShortIdsAllowNoEdits() {
+        assertEquals(0, IdMatcher.maxDistance(2))
+        assertTrue(rank("7", listOf("1", "2", "17")).isEmpty())
+        assertTrue(rank("A1", listOf("A2", "B1", "A12")).isEmpty())
+        // case and whitespace are still ignored
+        assertEquals(listOf("A1"), rank("a1 ", listOf("A1", "A2")))
+    }
+
+    @Test
     fun longerIdsAllowMoreEditsUpToThree() {
         assertEquals(2, IdMatcher.maxDistance(10))
         assertEquals(3, IdMatcher.maxDistance(40))

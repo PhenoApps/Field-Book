@@ -2,6 +2,7 @@
 
 # Behavior Settings
 
+<!-- TODO: replace settings_behavior_framed.png, it still shows the old layout. Show the new Barcodes section with Suggest Similar IDs. -->
 <figure class="image">
   <img class="screenshot" src="../_static/images/settings/behavior/settings_behavior_framed.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>Behavior settings screen</i></figcaption> 
@@ -56,8 +57,9 @@ When disabled, the detection box must be tapped to use the barcode.
 When enabled, a scanned or entered ID with no exact match shows a list of close matches to choose from.
 This helps when a barcode is misread or only partly scanned.
 Matches ignore case and spaces, and allow a missing, extra, swapped, or wrong character, or a truncated ID.
+IDs with fewer than three characters only ignore case and spaces.
 Entries in the current field are suggested first, followed by other fields.
-When scanning from the Fields screen, field names and aliases are also suggested.
+When scanning from the home screen, field names and aliases are also suggested.
 Field Book never moves to a suggested entry until one is chosen.
 Suggestions are not shown when an unmatched barcode is recorded as a phenotype value.
 

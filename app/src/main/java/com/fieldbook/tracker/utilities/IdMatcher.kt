@@ -24,6 +24,9 @@ object IdMatcher {
     /** shortest string allowed to match as a substring of another */
     private const val MIN_PARTIAL_LENGTH = 4
 
+    /** shortest query allowed to match with edits, one edit to anything shorter matches nearly every short id */
+    private const val MIN_EDIT_LENGTH = 3
+
     private const val MAX_EDIT_DISTANCE = 3
 
     data class Score(val tier: Int, val distance: Int)
@@ -40,7 +43,8 @@ object IdMatcher {
     }
 
     /** edits allowed for a normalized query of this length */
-    fun maxDistance(length: Int): Int = min(MAX_EDIT_DISTANCE, max(1, length / 5))
+    fun maxDistance(length: Int): Int =
+        if (length < MIN_EDIT_LENGTH) 0 else min(MAX_EDIT_DISTANCE, max(1, length / 5))
 
     /**
      * Scores an already normalized query against an already normalized candidate.

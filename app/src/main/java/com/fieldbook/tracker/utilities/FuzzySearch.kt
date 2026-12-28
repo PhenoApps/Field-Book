@@ -140,10 +140,16 @@ class FuzzySearch @Inject constructor(@param:ActivityContext private val context
 
     private data class Candidate(val field: FieldObject, val plotId: String?, val texts: List<String?>)
 
-    private fun plotCandidates(field: FieldObject): List<Candidate> =
-        database.getObservationUnitSearchAttributeValues(field.studyId).map { (plotId, searchValue) ->
-            Candidate(field, plotId, listOf(plotId, searchValue))
+    private fun plotCandidates(fields: List<FieldObject>): List<Candidate> {
+
+        val valuesByStudy = database.getObservationUnitSearchAttributeValues()
+
+        return fields.flatMap { field ->
+            valuesByStudy[field.studyId].orEmpty().map { (plotId, searchValue) ->
+                Candidate(field, plotId, listOf(plotId, searchValue))
+            }
         }
+    }
 
     private fun rank(barcode: String?, candidates: List<Candidate>): List<SuggestedMatch> =
         IdMatcher.rank(barcode, candidates, { it.texts }, { it.plotId ?: "field:${it.field.studyId}" })
@@ -155,14 +161,10 @@ class FuzzySearch @Inject constructor(@param:ActivityContext private val context
      */
     fun findSimilarPlots(barcode: String?, currentStudyId: Int): List<SuggestedMatch> {
 
-        val fields = database.getAllFieldObjects().filterNotNull()
+        val (current, others) = plotCandidates(database.getAllFieldObjects().filterNotNull())
+            .partition { it.field.studyId == currentStudyId }
 
-        fields.firstOrNull { it.studyId == currentStudyId }?.let { current ->
-            val matches = rank(barcode, plotCandidates(current))
-            if (matches.isNotEmpty()) return matches
-        }
-
-        return rank(barcode, fields.filter { it.studyId != currentStudyId }.flatMap { plotCandidates(it) })
+        return rank(barcode, current).ifEmpty { rank(barcode, others) }
     }
 
     /**
@@ -174,7 +176,7 @@ class FuzzySearch @Inject constructor(@param:ActivityContext private val context
         val fields = database.getAllFieldObjects().filterNotNull()
 
         val candidates = fields.map { Candidate(it, null, listOf(it.alias, it.name)) } +
-                fields.flatMap { plotCandidates(it) }
+                plotCandidates(fields)
 
         return rank(barcode, candidates)
     }
@@ -217,14 +219,15 @@ class FuzzySearch @Inject constructor(@param:ActivityContext private val context
 
         CollectActivity.reloadData = true
 
-        if (plotId != null) {
-            preferences.edit { putString(GeneralKeys.LAST_PLOT, plotId) }
-        }
-
         if (studyId != newStudyId) {
 
             fieldSwitcher.switchField(newStudyId)
 
+        }
+
+        // switching fields clears LAST_PLOT, so it has to be set afterwards
+        if (plotId != null) {
+            preferences.edit { putString(GeneralKeys.LAST_PLOT, plotId) }
         }
 
         // ConfigActivity opens collect for LOAD_FIELD_ID, which then moves to LAST_PLOT

@@ -99,41 +99,42 @@ class ObservationUnitDao {
         } ?: emptyArray()
 
         /**
-         * Lists every observation unit in a study with its search attribute value, used to suggest
-         * similar ids when a search has no exact match.
-         * @param studyId The study ID to list
-         * @return pairs of observation unit db id and search attribute value (null if the unit has none)
+         * Lists every observation unit with its search attribute value, used to suggest similar ids
+         * when a search has no exact match.
+         * Reads all studies in one query, because each query has to scan the whole values table.
+         * @return study id to pairs of observation unit db id and search attribute value (null if the unit has none)
          */
-        fun getSearchAttributeValues(studyId: Int): List<Pair<String, String?>> = withDatabase { db ->
+        fun getSearchAttributeValues(): Map<Int, List<Pair<String, String?>>> = withDatabase { db ->
 
             val query = """
-                SELECT ou.observation_unit_db_id AS unit_id, ouv.observation_unit_value_name AS search_value
+                SELECT ou.${Study.FK}, ou.observation_unit_db_id, search.search_value
                 FROM ${ObservationUnit.tableName} ou
-                LEFT JOIN observation_units_values ouv ON
-                    ou.${ObservationUnit.PK} = ouv.observation_unit_id
-                    AND ouv.study_id = ?
-                    AND ouv.observation_unit_attribute_db_id IN (
-                        SELECT internal_id_observation_unit_attribute
-                        FROM observation_units_attributes
-                        WHERE observation_unit_attribute_name = (
-                            SELECT observation_unit_search_attribute
-                            FROM ${Study.tableName}
-                            WHERE ${Study.PK} = ?
-                        )
-                    )
-                WHERE ou.${Study.FK} = ?
+                LEFT JOIN (
+                    SELECT ouv.observation_unit_id AS unit_id,
+                        ouv.study_id AS unit_study_id,
+                        ouv.observation_unit_value_name AS search_value
+                    FROM observation_units_values ouv
+                    JOIN ${Study.tableName} s ON s.${Study.PK} = ouv.study_id
+                    JOIN observation_units_attributes oua ON
+                        oua.internal_id_observation_unit_attribute = ouv.observation_unit_attribute_db_id
+                        AND oua.observation_unit_attribute_name = s.observation_unit_search_attribute
+                ) search ON
+                    search.unit_id = ou.${ObservationUnit.PK}
+                    AND search.unit_study_id = ou.${Study.FK}
             """
 
-            db.rawQuery(query, arrayOf(
-                studyId.toString(),
-                studyId.toString(),
-                studyId.toString()
-            ))
-            .toTable()
-            .mapNotNull { row ->
-                row["unit_id"]?.toString()?.let { it to row["search_value"]?.toString() }
+            val valuesByStudy = mutableMapOf<Int, MutableList<Pair<String, String?>>>()
+
+            db.rawQuery(query, null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val unitId = cursor.getString(1) ?: continue
+                    valuesByStudy.getOrPut(cursor.getInt(0)) { mutableListOf() }
+                        .add(unitId to cursor.getString(2))
+                }
             }
-        } ?: emptyList()
+
+            valuesByStudy
+        } ?: emptyMap()
 
         fun getAll(eid: Int): Array<ObservationUnitModel> = withDatabase { db ->
 
