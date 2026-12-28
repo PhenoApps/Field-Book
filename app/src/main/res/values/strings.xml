@@ -156,9 +156,13 @@
     <string name="list_item_field_sort_drag_content_description">Drag to move item.</string>
     <string name="dialog_field_sort_no_attributes_found">No attributes found.</string>
     <string name="dialog_field_sort_no_more_attributes_found">All attributes have been used.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Deletes all sort entries.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Reverses sort order.</string>
     <string name="dialog_field_sort_add_content_description">Opens a dialog to add a new attribute to sort by.</string>
+    <string name="field_sort_serpentine_content_description">Alternates the direction of this column in every other group of the column above it.</string>
+    <string name="field_sort_add_column">Add column</string>
+    <string name="field_sort_clear">Clear</string>
+    <string name="field_sort_preview">Preview</string>
+    <string name="field_sort_more_entries">and %1$d more</string>
 
     <!-- Modify -->
     <string name="fields_rename_study">Rename</string>
@@ -201,6 +205,7 @@
     <string name="act_field_editor_failed_to_read_columns">Field Book could not load the file.</string>
     <string name="act_field_editor_load_file_failed">An error occurred during file load.</string>
     <string name="act_field_editor_file_open_failed">File failed to open.</string>
+    <string name="act_field_editor_file_too_large">This file is too large to import as an Excel file. Save it as a CSV file and import that instead.</string>
 
     <!-- Field Creator  -->
     <string name="field_creator_activity_toolbar_title">Create New Field</string>
@@ -310,14 +315,110 @@
 
     <!--    <string name="field_default_sort_order">import order</string>-->
 
-    <string name="field_data_title">Data</string>
     <string name="field_data_summary">%1$d observations across %2$d traits</string>
-    <string name="field_trait_observation_total">"%d" observations</string>
 
     <!-- Field Detail Charts -->
     <string name="chart_no_data">No data to chart</string>
     <string name="chart_incompatible_format">This trait format cannot be charted</string>
     <string name="chart_excess_data">Too many distinct values to chart</string>
+
+    <!-- Field Insights -->
+    <string name="field_insights_title">Insights</string>
+    <string name="field_insights_error_loading">Could not load this field\'s data.</string>
+    <string name="field_insights_no_data">No observations have been collected in this field yet.</string>
+    <string name="field_insights_tab_summary">Summary</string>
+    <string name="field_insights_tab_progress">Progress</string>
+    <string name="field_insights_tab_statistics">Statistics</string>
+    <string name="field_insights_tab_map">Map</string>
+    <string name="field_insights_tab_variation">Variation</string>
+    <string name="field_insights_tab_correlations">Correlations</string>
+    <string name="field_insights_trait">Trait</string>
+    <string name="field_insights_all_traits">All traits</string>
+    <string name="field_insights_none">None</string>
+    <string name="field_insights_other">Other</string>
+    <string name="field_insights_multiple">Multiple</string>
+    <string name="field_insights_no_value">No value</string>
+    <string name="field_insights_no_values">No values to chart.</string>
+    <string name="field_insights_not_chartable">Values of this trait\'s format can\'t be charted.</string>
+    <string name="field_insights_overview">Overview</string>
+    <string name="field_insights_observations">Observations</string>
+    <string name="field_insights_traits">Traits</string>
+    <string name="field_insights_entries_recorded">Entries recorded</string>
+    <string name="field_insights_count_with_na">%1$s (%2$s NA)</string>
+    <string name="field_insights_trait_averages">Trait averages</string>
+    <string name="field_insights_complete">Complete</string>
+    <plurals name="field_insights_observations_with_na">
+        <item quantity="one">%1$s observation (%2$s NA)</item>
+        <item quantity="other">%1$s observations (%2$s NA)</item>
+    </plurals>
+    <string name="field_insights_collection">Collection</string>
+    <string name="field_insights_collection_days">Collection days</string>
+    <string name="field_insights_first_collected">First collected</string>
+    <string name="field_insights_last_collected">Last collected</string>
+    <string name="field_insights_collectors">Collectors</string>
+    <string name="field_insights_collector_unknown">Not recorded</string>
+    <string name="field_insights_coverage_over_time">Coverage over time</string>
+    <string name="field_insights_progress_readout">%1$s: %2$s filled (%3$s of %4$s)</string>
+    <string name="field_insights_observations_per_day">Observations per day</string>
+    <string name="field_insights_day_readout">%1$s: %2$s observations</string>
+    <string name="field_insights_by_collector">By collector</string>
+    <string name="field_insights_undated_note">%1$s observations have no readable timestamp and are left out of the charts over time.</string>
+    <string name="field_insights_mean">Mean</string>
+    <string name="field_insights_median">Median</string>
+    <string name="field_insights_sd">Std. deviation</string>
+    <string name="field_insights_na">NA</string>
+    <string name="field_insights_cv">CV</string>
+    <string name="field_insights_range">Range</string>
+    <string name="field_insights_earliest">Earliest</string>
+    <string name="field_insights_latest">Latest</string>
+    <plurals name="field_insights_skipped_values">
+        <item quantity="one">%1$s observation could not be read as a number or date and is left out.</item>
+        <item quantity="other">%1$s observations could not be read as a number or date and are left out.</item>
+    </plurals>
+    <string name="field_insights_distribution">Distribution</string>
+    <string name="field_insights_value_readout">%1$s: %2$s observations (%3$s)</string>
+    <string name="field_insights_bin_readout">%1$s to %2$s: %3$s observations (%4$s)</string>
+    <string name="field_insights_over_time">Values over time</string>
+    <string name="field_insights_over_time_trend">r = %1$s, p %2$s, n = %3$s, slope %4$s per day</string>
+    <string name="field_insights_timed_readout">Entry %1$s: %2$s, %3$s, %4$s</string>
+    <string name="field_insights_counts">Counts</string>
+    <string name="field_insights_categories_used">Categories used</string>
+    <string name="field_insights_most_common">Mode</string>
+    <string name="field_insights_map_rows">Rows</string>
+    <string name="field_insights_map_columns">Columns</string>
+    <string name="field_insights_map_mode_value">Value</string>
+    <string name="field_insights_map_mode_deviation">Mean scaled</string>
+    <string name="field_insights_map_no_attributes">This field has no attributes to lay out a map.</string>
+    <string name="field_insights_map_choose_layout">Choose the row and column attributes that lay out the field.</string>
+    <string name="field_insights_map_too_large">%1$d rows by %2$d columns is too large to map. Try other row and column attributes.</string>
+    <string name="field_insights_map_unplaced">%1$s entries have no row or column value and are not shown.</string>
+    <plurals name="field_insights_map_hidden">
+        <item quantity="one">%1$s entry shares its row and column with another entry and is not shown.</item>
+        <item quantity="other">%1$s entries share their row and column with another entry and are not shown.</item>
+    </plurals>
+    <string name="field_insights_cell_readout">Entry %1$s: %2$s (%3$s %4$s, %5$s %6$s)</string>
+    <string name="field_insights_recorded">Recorded</string>
+    <string name="field_insights_values_by">Values by %1$s</string>
+    <string name="field_insights_profile_readout">%1$s %2$s: n = %3$s, mean %4$s, median %5$s, range %6$s to %7$s</string>
+    <string name="field_insights_group_collector">Collector</string>
+    <string name="field_insights_group_day">Collection day</string>
+    <string name="field_insights_sort_value">Value</string>
+    <string name="field_insights_sort_name">Name</string>
+    <string name="field_insights_card_settings">Settings</string>
+    <string name="field_insights_map_color">Color by</string>
+    <string name="field_insights_sort_by">Sort by</string>
+    <string name="field_insights_compare_explained">%1$s explains %2$s of the variation in %3$s</string>
+    <string name="field_insights_variation_title">Variation explained</string>
+    <plurals name="field_insights_variation_groups">
+        <item quantity="one">%1$s group</item>
+        <item quantity="other">%1$s groups</item>
+    </plurals>
+    <string name="field_insights_group_readout">n = %1$s, mean %2$s, median %3$s, range %4$s to %5$s</string>
+    <string name="field_insights_correlations_need_two">Correlations need at least two numeric or date traits, each measured on %1$d or more entries.</string>
+    <string name="field_insights_correlation_matrix">Correlation matrix</string>
+    <string name="field_insights_scatter_title">%1$s vs. %2$s</string>
+    <string name="field_insights_scatter_subtitle">r = %1$s, p %2$s, n = %3$s, slope %4$s</string>
+    <string name="field_insights_scatter_readout">Entry %1$s: %2$s %3$s, %4$s %5$s</string>
 
     <!-- Semantic dates -->
     <string name="today">Today</string>
@@ -493,7 +594,9 @@
 
     <string name="trait_parameter_repeated_measures">Repeated Measures</string>
     <string name="trait_parameter_auto_switch_plot">Automatically Switch To Next Plot</string>
+    <string name="trait_parameter_auto_advance_digits">Auto Advance After Digits</string>
     <string name="trait_parameter_invalid_value">Allow Invalid Value</string>
+    <string name="trait_parameter_outlier_detection">Outlier Detection</string>
 
     <string name="select_trait">Select Trait</string>
     <string name="edit_traits">Edit</string>
@@ -536,6 +639,7 @@
     <string name="trait_brapi_display_dialog_title">Select Button Text</string>
     <string name="trait_brapi_label_display">Show Labels (e.g. %s)</string>
     <string name="trait_brapi_value_display">Show Values (e.g. %s)</string>
+    <string name="trait_brapi_indicator">Imported via BrAPI</string>
     <string name="error_loading_trait_detail">Error loading trait info</string>
     <string name="error_deleting_trait">Error: Could not delete the trait</string>
     <string name="error_updating_trait_resource_file">Error updating trait resource file</string>
@@ -561,9 +665,17 @@
     <string name="trait_detail_chip_automatic_switch">Automatic advance</string>
     <string name="trait_detail_chip_format_date">Format: %s</string>
     <string name="trait_detail_chip_transfer_images">Transfer images</string>
-    <string name="trait_detail_chip_invalid_value">Outlier values</string>
+    <string name="trait_detail_chip_capture_photo">Photo</string>
+    <string name="trait_detail_chip_capture_video">Video</string>
+    <string name="trait_detail_chip_invalid_value">Invalid values</string>
+    <string name="trait_detail_chip_outlier_detection">Outlier detection</string>
     <string name="trait_detail_chip_severities">Severities</string>
     <string name="trait_detail_chip_duration">Duration: %s</string>
+    <plurals name="trait_detail_chip_auto_advance_digits">
+        <item quantity="one">Auto advance: %d digit</item>
+        <item quantity="other">Auto advance: %d digits</item>
+    </plurals>
+    <string name="trait_detail_chip_auto_advance_digits_off">Auto advance off</string>
 
     <string name="trait_parameter_allow_multicat">Multiple Category Selection</string>
     <string name="trait_parameter_allow_other">Allow Other Category</string>
@@ -586,8 +698,11 @@
     <string name="trait_error_decimal_places">Value cannot have more than %d decimal places</string>
     <string name="trait_error_mathematical_symbols_disabled">Mathematical symbols are not allowed</string>
     <string name="trait_error_integers_only">Only integer values are allowed</string>
+    <string name="trait_error_auto_advance_digits_min">Must be at least 1</string>
     <string name="dialog_invalid_value_title">Invalid Value</string>
     <string name="dialog_save_invalid_value_message">Do you want to save this value anyway?</string>
+    <string name="dialog_outlier_value_title">Possible Outlier</string>
+    <string name="dialog_save_outlier_value_message">This value is unusual compared to other observations in this field. Do you want to save it anyway?</string>
 
     <string name="trait_error_disease_severity">Severity already stored</string>
     <string name="act_collect_study_names_empty">The selected study has empty unique, primary, or secondary names.</string>
@@ -613,6 +728,9 @@
     <!-- ID/Barcode Search -->
     <string name="act_collect_barcode_search_exists_in_other_field">This ID is in %s</string>
     <string name="main_toolbar_moveto_no_match">No matching value</string>
+    <string name="barcode_suggestions_title">No exact match for %s. Did you mean:</string>
+    <string name="barcode_suggestion_in_field">%1$s (%2$s)</string>
+    <string name="barcode_suggestion_field">Field: %s</string>
     <string name="main_toolbar_moveto">Go to ID</string>
     <string name="main_toolbar_barcode_scan">Scan barcode</string>
     <string name="main_toolbar_moveto_scan">Scan</string>
@@ -657,6 +775,7 @@
     <string name="menu_data_grid_action_grid_view">Grid View</string>
     <string name="menu_data_grid_action_map_attributes">Set Row/Column</string>
     <string name="map_view_no_layout">Field layout not available. Open Map Settings to define the row and column attributes.</string>
+    <string name="map_view_layout_too_large">This field layout is too large to show as a map. Choose different row and column attributes.</string>
     <string name="map_view_choose_attributes_title">Choose Row and Column</string>
     <string name="map_settings_title">Map Settings</string>
     <string name="map_settings_row_attribute">Row attribute</string>
@@ -748,6 +867,17 @@
     <string name="gopro_error_capture_failed">The GoPro capture failed.</string>
     <string name="gopro_error_no_new_photo">The GoPro did not produce a new photo.</string>
     <string name="gopro_error_download_failed">Could not copy the photo from the GoPro.</string>
+    <string name="list_item_image_on_camera_title">Stored on camera</string>
+    <string name="list_item_image_on_camera_message">This file was not copied to Field Book. It is saved on the camera as:\n\n%s</string>
+    <string name="gopro_error_record_failed">The GoPro did not start recording.</string>
+    <string name="gopro_error_no_new_video">The GoPro did not produce a new video.</string>
+    <string name="gopro_error_record_busy">Still finishing the previous recording.</string>
+    <string name="gopro_error_stop_unconfirmed">The GoPro did not confirm that it stopped recording. Press stop again, or stop it on the camera.</string>
+    <string name="gopro_video_notice_title">GoPro video</string>
+    <string name="gopro_video_notice_message">Videos stay on the GoPro memory card and are not copied to Field Book. Field Book saves the name of each video file as the observation.</string>
+    <string name="capture_mode_locked_title">Capture mode locked</string>
+    <string name="capture_mode_locked_message">Photo or video cannot be changed because data has already been collected with this trait. Create a new trait to collect the other type.</string>
+    <string name="range_navigation_locked">Finish the current capture before moving to another plot.</string>
 
     <!-- Trait Layout: USB Camera -->
     <string name="trait_usb_camera_zoom_in_button_text">Zoom in</string>
@@ -830,6 +960,7 @@
     <!--- Save failure -->
     <string name="dialog_save_failed_title">Couldn\'t save this value</string>
     <string name="dialog_save_failed_message">Nothing was recorded for entry %1$s. The value is still on screen but it is not in the database.\n\nThis usually means the device is out of storage. Free up space, then retry.\n\nDon\'t keep collecting until a value saves — anything you enter will be lost.</string>
+    <string name="camera_save_failed_message">%1$s was captured but not recorded for entry %2$s.\n\nThis usually means the device is out of storage. Free up space, then retry.</string>
     <string name="dialog_save_failed_retry">Retry</string>
     <string name="dialog_save_failed_dismiss">Dismiss</string>
 
@@ -963,6 +1094,15 @@
     <string name="preferences_system_debugging_title">Debugging</string>
     <string name="pref_debug_application_title">Debug Application</string>
     <string name="pref_debug_application_summary">Obtain a file to help developers debug issues in the app</string>
+    <string name="pref_debug_logcat_title">Debug Log</string>
+    <string name="pref_debug_logcat_summary">Writes logs to a file for a limited time.</string>
+    <string name="pref_debug_logcat_running">Recording until %s</string>
+    <string name="pref_debug_logcat_off">Off</string>
+    <string name="pref_debug_logcat_1_minute">1 minute</string>
+    <string name="pref_debug_logcat_3_minutes">3 minutes</string>
+    <string name="pref_debug_logcat_5_minutes">5 minutes</string>
+    <string name="pref_debug_logcat_started">Debug log started: %s</string>
+    <string name="pref_debug_logcat_stopped">Debug log saved</string>
     <string name="pref_profile_crashlytics_user_id_enabled">Unique ID</string>
     <string name="pref_profile_crashlytics_user_id_enabled_summary">Include an anonymous, unique ID in crash logs to help the development team fix bugs</string>
     <string name="pref_profile_crashlytics_refresh_title">Refresh ID</string>
@@ -1067,6 +1207,9 @@
     <string name="preferences_behavior_title">Behavior</string>
     <string name="preferences_behavior_movement_title">Movement</string>
     <string name="preferences_behavior_hardware_title">Hardware</string>
+    <string name="preferences_behavior_barcodes_title">Barcodes</string>
+    <string name="preferences_behavior_barcode_suggest_similar">Suggest similar IDs</string>
+    <string name="preferences_behavior_barcode_suggest_similar_description">When a scanned or entered ID has no exact match, suggest close matches</string>
     <string name="preferences_behavior_data_title">Data</string>
 
     <string name="preferences_behavior_cycle_traits">Auto-Advance Entry</string>
@@ -1676,13 +1819,33 @@
     <string name="trait_system_photo_settings_title">System Photo Settings</string>
     <string name="trait_photos_no_settings">This trait has no settings.</string>
     <string name="view_trait_photo_settings_preview_title">Preview</string>
-    <string name="view_trait_photo_settings_resolution_title">Target Resolution</string>
+    <string name="view_trait_photo_settings_resolution_title">Resolution</string>
     <string name="view_trait_photo_settings_system_title">System Camera</string>
     <string name="trait_name_alt_photo_system">System</string>
     <string name="trait_name_alt_usb">USB</string>
     <string name="view_trait_photo_settings_camera_custom">Default</string>
     <string name="view_trait_photo_settings_camera_system">Android</string>
     <string name="view_trait_photo_settings_camera_choice_description">Choose between the default Field Book camera and the Android camera app.</string>
+    <string name="view_trait_photo_settings_camera_title">Camera</string>
+    <string name="view_trait_photo_settings_resolution_value">%1$d × %2$d</string>
+    <string name="view_trait_photo_settings_exposure_title">Exposure</string>
+    <string name="view_trait_photo_settings_exposure_auto">Auto</string>
+    <string name="view_trait_photo_settings_exposure_locked">Locked</string>
+    <string name="view_trait_photo_settings_exposure_manual">Manual</string>
+    <string name="view_trait_photo_settings_exposure_auto_summary">Brightness is adjusted for every photo.</string>
+    <string name="view_trait_photo_settings_exposure_locked_summary">Brightness is measured once, then held. Long-press the preview to measure again.</string>
+    <string name="view_trait_photo_settings_exposure_manual_summary">Brightness is set by a fixed ISO and shutter speed. Long-press Manual to reset them.</string>
+    <string name="view_trait_photo_settings_iso">ISO</string>
+    <string name="view_trait_photo_settings_shutter">Shutter speed</string>
+    <string name="view_trait_photo_settings_awb_lock">Lock white balance</string>
+    <string name="view_trait_photo_settings_save_raw">Capture RAW (DNG)</string>
+    <string name="camera_exposure_relocked">Exposure and white balance re-metered</string>
+    <string name="camera_controls_locked">Camera settings locked</string>
+    <string name="camera_raw_unavailable">RAW capture is not available with the current camera configuration</string>
+    <string name="camera_photo_failed">The photo could not be saved. Please try again.</string>
+    <string name="camera_photo_failed_for_entry">The photo for entry %1$s could not be saved. Please take it again.</string>
+    <string name="camera_zoom_content_description">Zoom %1$s, tap to change</string>
+    <string name="camera_zoom_option_content_description">Zoom %1$s</string>
 
     <!-- usb camera trait -->
     <string name="usb_camera_resolution_options_title">Supported Resolutions</string>
@@ -1859,12 +2022,14 @@
     <string name="pref_experimental_generate_sample_data_confirm_message">This will create or populate a field named \"field_sample\" with artificial observations. Sample traits will be loaded automatically if none are present.</string>
     <string name="pref_experimental_generate_sample_data_success">Sample field created successfully.</string>
     <string name="pref_experimental_generate_sample_data_failure">Failed to generate sample field. Check that storage is configured correctly.</string>
+    <string name="pref_experimental_generate_sample_data_running">Generating the sample field…</string>
     <string name="traits_format_experimental">Experimental</string>
     <string name="traits_format_canopy_cover">Canopy Cover</string>
     <string name="trait_canopy_sensitivity_label">Sensitivity</string>
     <string name="canopy_cover_preview_description">Captured image with green canopy overlay</string>
     <string name="canopy_cover_capture_description">Capture image for canopy cover analysis</string>
     <string name="canopy_cover_embiggen_description">Expand captured image to full screen</string>
+    <string name="canopy_cover_thumbnail_description">Canopy overlay for the selected measurement. Tap to expand to full screen</string>
     <string name="canopy_cover_overwrite_title">Overwrite canopy image?</string>
     <string name="canopy_cover_overwrite_message">Capturing a new image will replace the current canopy image and value for this observation.</string>
     <string name="canopy_cover_overwrite_positive">Overwrite</string>
@@ -1990,6 +2155,7 @@
     <string name="logging_out_please_wait">Logging out, please wait.</string>
 
     <string name="traits_save_image_parameter">Copy image to Field Book</string>
+    <string name="traits_capture_video_parameter">Record video</string>
 
     <!-- Stop Watch Trait Button content descriptions-->
     <string name="reset">Reset</string>

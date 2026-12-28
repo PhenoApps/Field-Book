@@ -1,7 +1,9 @@
 package com.fieldbook.tracker.adapters
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.LayoutInflater
 import android.view.View
@@ -76,6 +78,10 @@ class ImageAdapter(private val context: Context, private val listener: ImageItem
         val videoView: android.widget.VideoView? = view.findViewById(R.id.list_item_video_vv)
         val playButton: ImageButton? = view.findViewById(R.id.list_item_play_btn)
         val pauseButton: ImageButton? = view.findViewById(R.id.list_item_pause_btn)
+        val nameLayout: View = view.findViewById(R.id.list_item_image_name_ll)
+        val nameIconView: ImageView = view.findViewById(R.id.list_item_image_name_icon_iv)
+        val nameTextView: TextView = view.findViewById(R.id.list_item_image_name_tv)
+        val nameSerialView: TextView = view.findViewById(R.id.list_item_image_name_serial_tv)
 
         init {
 
@@ -101,13 +107,22 @@ class ImageAdapter(private val context: Context, private val listener: ImageItem
                     if (model.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                         (view.context.resources.getDimensionPixelSize(R.dimen.camera_preview_landscape_width)
                                 to view.context.resources.getDimensionPixelSize(R.dimen.camera_preview_landscape_height))
-                    } else (view.context.resources.getDimensionPixelSize(R.dimen.camera_preview_portrait_height)
+                    } else (view.context.resources.getDimensionPixelSize(R.dimen.camera_preview_portrait_width)
                             to view.context.resources.getDimensionPixelSize(R.dimen.camera_preview_portrait_height))
 
-                (cardView.layoutParams as ConstraintLayout.LayoutParams).apply {
-                    width = actualWidth
-                    height = actualHeight
+                sizeCard(actualWidth, actualHeight)
+
+                val nameOnly = isNameOnly(model.uri)
+
+                nameLayout.visibility = if (nameOnly) View.VISIBLE else View.GONE
+
+                if (nameOnly) {
+                    bindName(model)
+                    return
                 }
+
+                //a recycled name card hides the thumbnail, restore it for media
+                imageView.visibility = View.VISIBLE
 
                 val isVideo = model.uri?.lowercase()?.endsWith(".mp4") == true || (model.uri?.startsWith("content://") == true && view.context.contentResolver.getType(android.net.Uri.parse(model.uri))?.startsWith("video/") == true)
 
@@ -138,10 +153,12 @@ class ImageAdapter(private val context: Context, private val listener: ImageItem
 
                     if (thumbBmp != null) {
                         imageView.setImageBitmap(thumbBmp)
+                        fitCardToImage(thumbBmp, actualHeight)
                     } else if (model.uri == "NA") {
                         val data = context.resources.assets.open("na_placeholder.jpg").readBytes()
                         val bmp = BitmapFactory.decodeByteArray(data, 0, data.size)
                         imageView.setImageBitmap(bmp)
+                        fitCardToImage(bmp, actualHeight)
                     } else {
                         // if no thumbnail, just clear imageView background to a neutral color
                         imageView.setImageDrawable(null)
@@ -290,6 +307,7 @@ class ImageAdapter(private val context: Context, private val listener: ImageItem
                         }
 
                         preview?.let { imageView.setImageBitmap(it) } ?: imageView.setImageDrawable(null)
+                        preview?.let { fitCardToImage(it, actualHeight) }
                         videoView?.visibility = View.GONE
                         playButton?.visibility = View.GONE
                         pauseButton?.visibility = View.GONE
@@ -307,12 +325,76 @@ class ImageAdapter(private val context: Context, private val listener: ImageItem
 
             }
         }
+
+        private fun sizeCard(width: Int, height: Int) {
+            (cardView.layoutParams as ConstraintLayout.LayoutParams).apply {
+                this.width = width
+                this.height = height
+            }
+            cardView.requestLayout()
+        }
+
+        /**
+         * Matches the card's width to the image's aspect ratio at [height], so the image fills the
+         * card instead of being letterboxed inside a fixed-size box (crops can be any shape).
+         */
+        private fun fitCardToImage(bmp: Bitmap, height: Int) {
+            if (bmp.width <= 0 || bmp.height <= 0) return
+            val width = (height.toLong() * bmp.width / bmp.height).toInt()
+            // keep very wide images (e.g. narrow crops) from taking over the strip
+            sizeCard(width.coerceIn(height / 3, height * 2), height)
+        }
+
+        /**
+         * Shows the saved name, e.g. SERIAL/GX010001.MP4, where a thumbnail would be. There is no
+         * file on the device to preview or play, so tapping explains where the file lives instead.
+         */
+        private fun bindName(model: Model) {
+
+            val value = model.uri.orEmpty()
+            val fileName = value.substringAfterLast('/')
+            val serial = value.substringBeforeLast('/', missingDelimiterValue = "")
+
+            nameIconView.setImageResource(
+                if (fileName.lowercase().endsWith(".mp4")) R.drawable.video
+                else R.drawable.ic_trait_camera
+            )
+
+            nameTextView.text = fileName
+            nameSerialView.text = serial
+            nameSerialView.visibility = if (serial.isEmpty()) View.GONE else View.VISIBLE
+
+            imageView.setImageDrawable(null)
+            imageView.visibility = View.GONE
+            videoView?.visibility = View.GONE
+            playButton?.visibility = View.GONE
+            pauseButton?.visibility = View.GONE
+
+            view.setOnClickListener {
+                AlertDialog.Builder(view.context, R.style.AppAlertDialog)
+                    .setTitle(R.string.list_item_image_on_camera_title)
+                    .setMessage(view.context.getString(R.string.list_item_image_on_camera_message, value))
+                    .setPositiveButton(R.string.dialog_ok, null)
+                    .show()
+            }
+        }
     }
+
+    /**
+     * True when the value names a file kept on a camera, e.g. a GoPro capture that was not copied.
+     * Copied media is stored as a uri with a scheme, NA has its own placeholder, and a leading
+     * slash is an absolute device path rather than a camera file.
+     */
+    private fun isNameOnly(uri: String?): Boolean =
+        !uri.isNullOrEmpty() && uri != "NA" && !uri.startsWith("/") &&
+                android.net.Uri.parse(uri).scheme.isNullOrEmpty()
 
     class PreviewViewHolder(view: View) : ViewHolder(view) {
 
         val previewView: PreviewView = view.findViewById(R.id.trait_camera_pv)
         val embiggenButton: ImageButton = view.findViewById(R.id.trait_camera_expand_btn)
+        // visibility is managed by CameraZoomController once a camera is bound
+        val zoomChip: TextView = view.findViewById(R.id.trait_camera_zoom_chip)
 
         override fun bind(model: Model) {
 

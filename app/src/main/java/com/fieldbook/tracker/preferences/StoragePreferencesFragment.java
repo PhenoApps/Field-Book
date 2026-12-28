@@ -71,7 +71,9 @@ public class StoragePreferencesFragment extends PreferenceFragmentCompat impleme
 
         setPreferencesFromResource(R.xml.preferences_storage, rootKey);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_storage_title));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_storage_title));
+        }
 
         defaultStorageLocation = findPreference("DEFAULT_STORAGE_LOCATION_PREFERENCE");
 

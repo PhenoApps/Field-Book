@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Arraste para mover item.</string>
     <string name="dialog_field_sort_no_attributes_found">Não foram encontrados atributos.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Todos os atributos têm sido usados.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Exclui todas as entradas de organização.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Inverte a ordem de organização.</string>
     <string name="dialog_field_sort_add_content_description">Abre uma caixa de diálogo para adicionar um novo atributo para ser organizado.</string>
     <!-- Modify -->
@@ -264,9 +263,7 @@
     <string name="search_attribute_updated_all">Procurar atributo atualizado no(s) campo(s) %1$d</string>
     <string name="search_multiple_matches_found">Encontrados %1$d parcelas correspondentes. Mostrando a primeira.</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">Dados</string>
     <string name="field_data_summary">%1$d observações entre %2$d características</string>
-    <string name="field_trait_observation_total">\"%d\"observações</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">Sem dados para o gráfico</string>
     <string name="chart_incompatible_format">Este formato de característica não pode ser representado graficamente</string>

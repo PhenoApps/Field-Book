@@ -1776,7 +1776,6 @@ public class BrAPIServiceV2 extends AbstractBrAPIService implements BrAPIService
             // so if they fail, nothing is saved. The transaction is always ended, an open one would
             // be left on the shared connection if creating the field threw.
             try {
-
                 // All checks finished, insert our data.
                 int studyId = dataHelper.createField(field, studyDetails.getAttributes(), true);
                 field.setStudyId(studyId);

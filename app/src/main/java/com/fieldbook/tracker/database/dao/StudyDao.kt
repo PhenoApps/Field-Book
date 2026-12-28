@@ -2,7 +2,6 @@ package com.fieldbook.tracker.database.dao
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
-import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.core.content.contentValuesOf
@@ -18,11 +17,12 @@ import com.fieldbook.tracker.database.ObservationChangeTracker
 import com.fieldbook.tracker.database.getTime
 import com.fieldbook.tracker.database.models.StudyModel
 import com.fieldbook.tracker.database.query
+import com.fieldbook.tracker.database.sqlIdentifier
+import com.fieldbook.tracker.database.sqlLiteral
 import com.fieldbook.tracker.database.toFirst
 import com.fieldbook.tracker.database.withDatabase
 import com.fieldbook.tracker.objects.FieldObject
 import com.fieldbook.tracker.objects.ImportFormat
-import com.fieldbook.tracker.utilities.CategoryJsonUtil
 
 
 class StudyDao {
@@ -124,7 +124,7 @@ class StudyDao {
             //create a select statement based on the saved plot attribute names
             val select = headers.map { col ->
 
-                "MAX(CASE WHEN attr.observation_unit_attribute_name = ${DatabaseUtils.sqlEscapeString(col)} THEN vals.observation_unit_value_name ELSE NULL END) AS \"${col.replace("\"", "\"\"")}\""
+                "MAX(CASE WHEN attr.observation_unit_attribute_name = ${col.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${col.sqlIdentifier()}"
 
             }
 
@@ -150,6 +150,16 @@ class StudyDao {
             Log.d(TAG, query)
 
             db.execSQL(query)
+
+            createObservationUnitPropertyIndex(db)
+        }
+
+        /**
+         * CREATE TABLE AS doesn't carry over keys, without this every lookup by id
+         * (e.g. getRangeFromId while navigating/searching plots) scans the whole table.
+         */
+        fun createObservationUnitPropertyIndex(db: SQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS ${sObservationUnitPropertyViewName}_id ON $sObservationUnitPropertyViewName(id)")
         }
 
         fun deleteField(studyId: Int) = withDatabase { db ->
@@ -244,18 +254,31 @@ class StudyDao {
             val studies = ArrayList<FieldObject>()
             val isDateSort = sortOrder.startsWith("date_")
 
+            // counts are aggregated once per table and joined, rather than as correlated
+            // subqueries per study; study_id is unindexed so those scanned whole tables per study (ANR)
+            // LEFT JOIN on observation_variables keeps observation_count including unmatched variables
             val query = """
-                SELECT 
+                SELECT
                     Studies.*,
-                    (SELECT COUNT(DISTINCT observation_unit_attribute_name) FROM observation_units_attributes AS A
-                        JOIN observation_units_values as V ON V.${ObservationUnitValue.OBSERVATION_UNIT_ATTRIBUTE_DB_ID} = A.${ObservationUnitAttribute.INTERNAL_ID_OBSERVATION_UNIT_ATTRIBUTE}
-                        WHERE V.study_id = Studies.${Study.PK}) AS attribute_count,
-                    (SELECT COUNT(DISTINCT ov.observation_variable_name) 
-                        FROM observations 
-                        JOIN observation_variables AS ov ON ov.${ObservationVariable.PK} = observations.${ObservationVariable.FK}
-                        WHERE study_id = Studies.${Study.PK} AND observations.observation_variable_db_id > 0) AS trait_count,
-                    (SELECT COUNT(*) FROM observations WHERE study_id = Studies.${Study.PK} AND observations.observation_variable_db_id > 0) AS observation_count
+                    COALESCE(AttributeCounts.attribute_count, 0) AS attribute_count,
+                    COALESCE(ObservationCounts.trait_count, 0) AS trait_count,
+                    COALESCE(ObservationCounts.observation_count, 0) AS observation_count
                 FROM ${Study.tableName} AS Studies
+                LEFT JOIN (
+                    SELECT V.study_id AS study_id, COUNT(DISTINCT A.observation_unit_attribute_name) AS attribute_count
+                    FROM observation_units_attributes AS A
+                    JOIN observation_units_values AS V ON V.${ObservationUnitValue.OBSERVATION_UNIT_ATTRIBUTE_DB_ID} = A.${ObservationUnitAttribute.INTERNAL_ID_OBSERVATION_UNIT_ATTRIBUTE}
+                    GROUP BY V.study_id
+                ) AS AttributeCounts ON AttributeCounts.study_id = Studies.${Study.PK}
+                LEFT JOIN (
+                    SELECT observations.study_id AS study_id,
+                        COUNT(DISTINCT ov.observation_variable_name) AS trait_count,
+                        COUNT(*) AS observation_count
+                    FROM observations
+                    LEFT JOIN observation_variables AS ov ON ov.${ObservationVariable.PK} = observations.${ObservationVariable.FK}
+                    WHERE observations.observation_variable_db_id > 0
+                    GROUP BY observations.study_id
+                ) AS ObservationCounts ON ObservationCounts.study_id = Studies.${Study.PK}
                 ORDER BY ${if (sortOrder == "visible") "position" else sortOrder} COLLATE NOCASE ${if (isDateSort) "DESC" else "ASC"}
             """
             db.rawQuery(query, null).use { cursor ->
@@ -272,7 +295,7 @@ class StudyDao {
         } ?: ArrayList()
 
 
-        fun getFieldObject(studyId: Int, traitDetails: List<FieldObject.TraitDetail>): FieldObject? = withDatabase { db ->
+        fun getFieldObject(studyId: Int): FieldObject? = withDatabase { db ->
             val query = """
                 SELECT 
                     ${Study.PK},
@@ -318,76 +341,12 @@ class StudyDao {
                         val columnIndex = cursor.getColumnIndex(columnName)
                         if (columnIndex != -1) cursor.getString(columnIndex) else null
                     }
-                    map.toFieldObject().apply {
-                        // Set the trait details
-                        this.traitDetails = traitDetails
-                    }
+                    map.toFieldObject()
                 } else {
                     null
                 }
             }
             fieldData
-        }
-
-
-        /**
-         * This function returns trait details for a given study in the form
-         * data class TraitDetail(
-         *         val traitName: String,
-         *         val format: String,
-         *         val categories: String,
-         *         val count: Int,
-         *         val observations: List<String>
-         *         val completeness: Float
-         * )
-         */
-
-        fun getTraitDetailsForStudy(studyId: Int, sortOrder: String = "position"): List<FieldObject.TraitDetail> {
-            return withDatabase { db ->
-                val traitDetails = mutableListOf<FieldObject.TraitDetail>()
-
-                val cursor = db.rawQuery("""
-                    SELECT ov.observation_variable_name, ov.observation_variable_field_book_format, COUNT(*) as count, GROUP_CONCAT(o.value, '|') as observations,
-                    COUNT(DISTINCT observation_unit_id) AS distinct_obs_units,
-                    (SELECT COUNT(*) FROM observation_units WHERE study_id = ?) AS total_obs_units,
-                    (SELECT v.observation_variable_attribute_value 
-                     FROM observation_variable_values v
-                     JOIN observation_variable_attributes a ON v.observation_variable_attribute_db_id = a.internal_id_observation_variable_attribute
-                     WHERE v.observation_variable_db_id = o.observation_variable_db_id AND a.observation_variable_attribute_name = 'category') AS categories
-                    FROM observations o
-                    JOIN observation_variables ov ON o.observation_variable_db_id = ov.internal_id_observation_variable
-                    WHERE o.study_id = ? AND o.observation_variable_db_id > 0
-                    GROUP BY ov.observation_variable_name, ov.observation_variable_field_book_format
-                    ORDER BY ov.${if (sortOrder == "visible") "position" else sortOrder} COLLATE NOCASE ASC
-                """, arrayOf(studyId.toString(), studyId.toString()))
-
-                if (cursor.moveToFirst()) {
-                    do {
-                        val traitName = cursor.getString(cursor.getColumnIndexOrThrow("observation_variable_name"))
-                        val format = cursor.getString(cursor.getColumnIndexOrThrow("observation_variable_field_book_format"))
-                        val count = cursor.getInt(cursor.getColumnIndexOrThrow("count"))
-                        val observationsString = cursor.getString(cursor.getColumnIndexOrThrow("observations"))
-                        val rawObservations = observationsString?.split("|") ?: emptyList()
-                        val observations = rawObservations.map { obs ->
-                            CategoryJsonUtil.processValue(
-                                buildMap {
-                                    put("observation_variable_field_book_format", format)
-                                    put("value", obs)
-                                }
-                            )
-                        }
-                        val distinctObsUnits = cursor.getInt(cursor.getColumnIndexOrThrow("distinct_obs_units"))
-                        val totalObsUnits = cursor.getInt(cursor.getColumnIndexOrThrow("total_obs_units"))
-                        val completeness = distinctObsUnits.toFloat() / totalObsUnits.toFloat()
-                        val categories = cursor.getString(cursor.getColumnIndexOrThrow("categories"))
-
-                        traitDetails.add(FieldObject.TraitDetail(traitName, format, categories, count, observations, completeness))
-                    } while (cursor.moveToNext())
-                }
-
-                cursor.close()
-                traitDetails
-            } ?: emptyList()
         }
 
 
@@ -672,14 +631,14 @@ class StudyDao {
         /**
          * Returns study by its study_db_id
          */
-        fun getStudyByDbId(studyDbId: String) = withDatabase { db ->
-            StudyModel(
-                db.query(
-                    Study.tableName,
-                    where = "study_db_id = ?",
-                    whereArgs = arrayOf(studyDbId)
-                ).toFirst()
-            )
+        fun getStudyByDbId(studyDbId: String): StudyModel? = withDatabase { db ->
+            db.query(
+                Study.tableName,
+                where = "study_db_id = ?",
+                whereArgs = arrayOf(studyDbId)
+            ).toFirst()
+                .takeIf { it.isNotEmpty() } // no matching study, avoid a StudyModel with no columns
+                ?.let { StudyModel(it) }
         }
 
         /**

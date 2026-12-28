@@ -103,10 +103,10 @@ class SearchQueryBuilder(
             // 0: Equals to
             if (operator == R.drawable.ic_tb_equal) {
                 condition = if (isAttribute) " = $truncatedSearchText"
-                else " AND value = $truncatedSearchText"
+                else " AND O.value = $truncatedSearchText"
             } else if (operator == R.drawable.ic_tb_not_equal) {
                 condition = if (isAttribute) " != $truncatedSearchText"
-                else " AND value != $truncatedSearchText"
+                else " AND O.value != $truncatedSearchText"
             } else if (operator == R.drawable.ic_tb_contains) {
                 if (isAttribute) condition =
                     " LIKE " + DatabaseUtils.sqlEscapeString("%$searchText%")
@@ -121,10 +121,10 @@ class SearchQueryBuilder(
                 }
             } else if (operator == R.drawable.ic_tb_greater_than) {
                 condition = if (isAttribute) " > $truncatedSearchText"
-                else " AND CAST(value AS INTEGER) > $truncatedSearchText"
+                else " AND CAST(O.value AS INTEGER) > $truncatedSearchText"
             } else if (operator == R.drawable.ic_tb_less_than) {
                 condition = if (isAttribute) " < $truncatedSearchText"
-                else " AND CAST(value AS INTEGER) < $truncatedSearchText"
+                else " AND CAST(O.value AS INTEGER) < $truncatedSearchText"
             }
 
             currentSubQuery.append(condition)
