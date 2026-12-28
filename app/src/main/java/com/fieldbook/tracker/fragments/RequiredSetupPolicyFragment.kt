@@ -32,10 +32,6 @@ import pub.devrel.easypermissions.EasyPermissions
 
 
 class RequiredSetupPolicyFragment : Fragment(), SlidePolicy {
-    private var slideTitle: String? = null
-    private var slideSummary: String? = null
-    private var slideBackgroundColor: Int? = null
-
     private var permissionsSetupItem: RequiredSetupItem? = null
     private var storageDefinerSetupItem: RequiredSetupItem? = null
 
@@ -101,10 +97,10 @@ class RequiredSetupPolicyFragment : Fragment(), SlidePolicy {
         val slideTitle = view.findViewById<TextView>(R.id.slide_title)
         val slideSummary = view.findViewById<TextView>(R.id.slide_summary)
 
-        slideTitle?.text = this.slideTitle
-        slideSummary?.text = this.slideSummary
-
-        slideBackgroundColor?.let { view.setBackgroundResource(it) }
+        arguments?.let { args ->
+            slideTitle?.text = args.getString(ARG_TITLE)
+            slideSummary?.text = args.getString(ARG_SUMMARY)
+        }
 
         permissionsSetupItem = view.findViewById(R.id.permissions_setup_item)
         storageDefinerSetupItem = view.findViewById(R.id.storage_definer_setup_item)
@@ -248,16 +244,20 @@ class RequiredSetupPolicyFragment : Fragment(), SlidePolicy {
 
     companion object {
 
+        private const val ARG_TITLE = "title"
+        private const val ARG_SUMMARY = "summary"
+
         fun newInstance(
             slideTitle: String,
-            slideSummary: String,
-            slideBackgroundColor: Int
+            slideSummary: String
         ): RequiredSetupPolicyFragment {
-            val fragment = RequiredSetupPolicyFragment()
-            fragment.slideTitle = slideTitle
-            fragment.slideSummary = slideSummary
-            fragment.slideBackgroundColor = slideBackgroundColor
-            return fragment
+            // arguments are restored when the screen restarts, such as on rotation
+            return RequiredSetupPolicyFragment().apply {
+                arguments = Bundle().apply {
+                    putString(ARG_TITLE, slideTitle)
+                    putString(ARG_SUMMARY, slideSummary)
+                }
+            }
         }
     }
 }

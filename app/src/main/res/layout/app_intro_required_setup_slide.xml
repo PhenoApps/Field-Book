@@ -2,10 +2,12 @@
 <!--
     Scrollable: title, summary and the setup rows are taller than a landscape window, and
     AppIntroActivity is not orientation locked. A clipped setup row blocks onboarding.
+    The bottom padding keeps the rows above the intro's button bar.
 -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:paddingBottom="@dimen/appintro_bottombar_height"
     android:fillViewport="true">
 
 <LinearLayout

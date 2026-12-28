@@ -6,8 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:paddingTop="@dimen/appintro_statusbar_height"
-    android:paddingBottom="@dimen/appintro2_bottombar_height"
-    android:background="@color/main_primary_transparent">
+    android:paddingBottom="@dimen/appintro2_bottombar_height">
 
     <TextView
         android:id="@+id/title"

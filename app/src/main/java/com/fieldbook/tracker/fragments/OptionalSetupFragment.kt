@@ -16,10 +16,6 @@ import com.fieldbook.tracker.utilities.SharedPreferenceUtils
 import com.fieldbook.tracker.views.OptionalSetupItem
 
 class OptionalSetupFragment : Fragment(){
-    private var slideTitle: String? = null
-    private var slideSummary: String? = null
-    private var slideBackgroundColor: Int? = null
-
     private var loadSampleData: OptionalSetupItem? = null
     private var enableTutorial: OptionalSetupItem? = null
     private var highContrastTheme: OptionalSetupItem? = null
@@ -40,10 +36,10 @@ class OptionalSetupFragment : Fragment(){
         val slideTitle = view.findViewById<TextView>(R.id.slide_title)
         val slideSummary = view.findViewById<TextView>(R.id.slide_summary)
 
-        slideTitle?.text = this.slideTitle
-        slideSummary?.text = this.slideSummary
-
-        slideBackgroundColor?.let { view.setBackgroundResource(it) }
+        arguments?.let { args ->
+            slideTitle?.text = args.getString(ARG_TITLE)
+            slideSummary?.text = args.getString(ARG_SUMMARY)
+        }
 
         loadSampleData = view.findViewById(R.id.load_sample_data)
 
@@ -61,6 +57,7 @@ class OptionalSetupFragment : Fragment(){
             setOnClickListener {
                 toggleOptionalSetting(this, GeneralKeys.LOAD_SAMPLE_DATA)
             }
+            setCheckbox(prefs?.getBoolean(GeneralKeys.LOAD_SAMPLE_DATA, false) ?: false)
             setTitleTextSize(24f)
         }
 
@@ -70,6 +67,7 @@ class OptionalSetupFragment : Fragment(){
             setOnClickListener {
                 toggleOptionalSetting(this, PreferenceKeys.TIPS)
             }
+            setCheckbox(prefs?.getBoolean(PreferenceKeys.TIPS, false) ?: false)
             setTitleTextSize(24f)
         }
 
@@ -85,8 +83,13 @@ class OptionalSetupFragment : Fragment(){
                         setOnClickListener {
                             toggleOptionalSetting(this, GeneralKeys.HIGH_CONTRAST_THEME_ENABLED)
                         }
-                        // initially, set the setting as enabled
-                        toggleOptionalSetting(this, GeneralKeys.HIGH_CONTRAST_THEME_ENABLED)
+                        // initially, set the setting as enabled, but keep the user's choice when
+                        // the slide is rebuilt
+                        if (it.contains(GeneralKeys.HIGH_CONTRAST_THEME_ENABLED)) {
+                            setCheckbox(it.getBoolean(GeneralKeys.HIGH_CONTRAST_THEME_ENABLED, true))
+                        } else {
+                            toggleOptionalSetting(this, GeneralKeys.HIGH_CONTRAST_THEME_ENABLED)
+                        }
                     }
                 } else {
                     highContrastTheme?.visibility = View.GONE
@@ -106,16 +109,21 @@ class OptionalSetupFragment : Fragment(){
     }
 
     companion object {
+
+        private const val ARG_TITLE = "title"
+        private const val ARG_SUMMARY = "summary"
+
         fun newInstance(
             slideTitle: String,
-            slideSummary: String,
-            slideBackgroundColor: Int
+            slideSummary: String
         ): OptionalSetupFragment {
-            val fragment = OptionalSetupFragment()
-            fragment.slideTitle = slideTitle
-            fragment.slideSummary = slideSummary
-            fragment.slideBackgroundColor = slideBackgroundColor
-            return fragment
+            // arguments are restored when the screen restarts, such as on rotation
+            return OptionalSetupFragment().apply {
+                arguments = Bundle().apply {
+                    putString(ARG_TITLE, slideTitle)
+                    putString(ARG_SUMMARY, slideSummary)
+                }
+            }
         }
     }
 }
