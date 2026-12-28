@@ -86,4 +86,5 @@ object ObservationVariableAttributeDetailsView {
     const val DURATION = "duration"
     const val CAPTURE_VIDEO = "captureVideo"
     const val OUTLIER_DETECTION = "outlierDetection"
+    const val AUTO_ADVANCE_DIGITS = "autoAdvanceDigits"
 }

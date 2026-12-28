@@ -126,6 +126,17 @@ class TraitObject {
         get() = attributeValues.getBoolean(TraitAttributes.CAPTURE_VIDEO)
         set(value) = attributeValues.setValue(TraitAttributes.CAPTURE_VIDEO, value.toString())
 
+    var autoAdvanceDigits: String
+        get() = attributeValues.getString(TraitAttributes.AUTO_ADVANCE_DIGITS)
+        set(value) = attributeValues.setValue(TraitAttributes.AUTO_ADVANCE_DIGITS, value)
+
+    /**
+     * [autoAdvanceDigits] as a number, or null when auto advance is off. Imported trait files can
+     * hold any text, so anything that isn't a whole number of at least 1 counts as off.
+     */
+    val autoAdvanceDigitCount: Int?
+        get() = autoAdvanceDigits.trim().toIntOrNull()?.takeIf { it >= 1 }
+
     companion object {
 
         fun fromJson(json: TraitJson, maxPosition: Int, originalFileName: String) = TraitObject().apply {
@@ -215,7 +226,8 @@ class TraitObject {
                 allowOther == that.allowOther &&
                 sensitivity == that.sensitivity &&
                 duration == that.duration &&
-                captureVideo == that.captureVideo
+                captureVideo == that.captureVideo &&
+                autoAdvanceDigits == that.autoAdvanceDigits
     }
 
     override fun hashCode(): Int {
@@ -226,7 +238,7 @@ class TraitObject {
             saveImage, useDayOfYear, categoryDisplayValue, resourceFile, synonyms,
             maxDecimalPlaces, mathSymbolsEnabled, allowMulticat, repeatedMeasures,
             autoSwitchPlot, unit, invalidValues, attachAudio, attachPhoto, attachVideo,
-            allowOther, duration, sensitivity, captureVideo, outlierDetection
+            allowOther, duration, sensitivity, captureVideo, outlierDetection, autoAdvanceDigits
         )
     }
 
@@ -269,6 +281,7 @@ class TraitObject {
         t.sensitivity = this.sensitivity
         t.duration = this.duration
         t.captureVideo = this.captureVideo
+        t.autoAdvanceDigits = this.autoAdvanceDigits
 
         return t
     }
