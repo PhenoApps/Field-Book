@@ -100,6 +100,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
     fun unbind() {
         monitor?.cancel()
+        monitor = null
         zoom.release()
         cameraXInstance.get().unbindAll()
     }
@@ -220,6 +221,9 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
         stateMonitor.awaitConverged(meterAe, meterAwb) {
 
+            // the camera was rebound while waiting, possibly for video, so this lock is out of date
+            if (monitor !== stateMonitor) return@awaitConverged
+
             val options = restoredOptions().apply {
                 if (meterAe) setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
                 if (meterAwb) setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -284,8 +288,11 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB
         ).disableAutoCancel().build()
 
+        val session = monitor
+
         camera.cameraControl.startFocusAndMetering(action).addListener({
-            applyLocks(camera, controls, onLocked)
+            // skip if the camera was rebound meanwhile, the new session has its own settings
+            if (monitor === session) applyLocks(camera, controls, onLocked)
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -674,6 +681,11 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             )
 
             Log.d(TAG, "Camera lifecycle bound for video: ${camera.cameraInfo}")
+
+            // CameraX keeps capture options after unbinding, so clear any exposure or white balance
+            // lock left by a photo trait
+            activeControls = CameraControlSettings.DEFAULT
+            applyLocks(camera)
 
             onBind.invoke(camera, executor, videoCapture)
         } catch (e: Exception) {
