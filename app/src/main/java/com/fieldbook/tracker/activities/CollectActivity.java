@@ -1985,8 +1985,10 @@ public class CollectActivity extends ThemedActivity
                 }
             }
         } else if (itemId == nextEmptyPlotId) {
-            rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
-            refreshMain();
+            if (rangeBox.allowNavigation()) {
+                rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
+                refreshMain();
+            }
         } else if (itemId == jumpToPlotId) {
             MoveToUniqueIdMode moveToUniqueIdMode = MoveToUniqueIdMode.Companion.fromValue(
                     preferences.getString(PreferenceKeys.MOVE_TO_UNIQUE_ID, MoveToUniqueIdMode.DEFAULT.getValue())
@@ -2357,6 +2359,9 @@ public class CollectActivity extends ThemedActivity
                 .setView(layout);
 
         builder.setPositiveButton(getString(R.string.dialog_go), (dialog, which) -> {
+            if (!rangeBox.allowNavigation()) {
+                return;
+            }
             inputPlotId = barcodeId.getText().toString();
             rangeBox.setAllRangeID();
             int[] rangeID = rangeBox.getRangeID();
