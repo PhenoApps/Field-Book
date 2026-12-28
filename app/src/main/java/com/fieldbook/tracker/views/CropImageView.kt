@@ -4,8 +4,8 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.util.AttributeSet
@@ -20,6 +20,7 @@ import androidx.core.view.marginBottom
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.fieldbook.tracker.R
+import com.fieldbook.tracker.utilities.BitmapLoader
 import com.fieldbook.tracker.utilities.VibrateUtil
 import com.google.android.material.button.MaterialButton
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,31 +46,30 @@ class CropImageView : ConstraintLayout {
 
     companion object {
         const val TAG = "CropImageView"
-        const val MIN_DISTANCE_BETWEEN_HANDLES = 32
+
+        /**
+         * Smallest gap allowed between opposing crop handles, in dp. Converted to pixels by
+         * [minDistanceBetweenHandles]; as a raw pixel value the minimum crop region grew
+         * whenever the crop surface was smaller than a phone-portrait one.
+         */
+        const val MIN_DISTANCE_BETWEEN_HANDLES_DP = 32
         const val DEFAULT_CROP_COORDINATES = "0.00, 0.00, 1.00, 1.00"
+
+        /**
+         * Reads "left, top, right, bottom". Older versions saved the numbers with the device
+         * language's decimal separator, such as "0,10, 0,20, 0,90, 0,80", so those are read too.
+         * @return null if the text isn't four numbers
+         */
         fun parseRectCoordinates(rectCoordinates: String): RectF? {
 
-            if (rectCoordinates.isNotBlank()) {
-                val rect = RectF()
-                val values = rectCoordinates.split(",")
-                if (values.size == 4) {
-                    try {
-                        rect.left = values[0].toFloat()
-                        rect.top = values[1].toFloat()
-                        rect.right = values[2].toFloat()
-                        rect.bottom = values[3].toFloat()
+            val parts = rectCoordinates.trim().split(", ").takeIf { it.size == 4 }
+                ?: rectCoordinates.split(",")
 
-                        return rect
+            val values = parts.mapNotNull { it.trim().replace(',', '.').toFloatOrNull() }
 
-                    } catch (e: Exception) {
+            if (parts.size != 4 || values.size != 4) return null
 
-                        e.printStackTrace()
-
-                    }
-                }
-            }
-
-            return null
+            return RectF(values[0], values[1], values[2], values[3])
         }
     }
 
@@ -107,12 +107,20 @@ class CropImageView : ConstraintLayout {
     //size of the handle image view, set in dimens.xml
     private val handleSize: Int
 
+    //MIN_DISTANCE_BETWEEN_HANDLES_DP in pixels, so the minimum crop region is the same physical
+    //size regardless of density or crop surface size
+    private val minDistanceBetweenHandles: Float
+        get() = MIN_DISTANCE_BETWEEN_HANDLES_DP * resources.displayMetrics.density
+
     //global handle that tracks which handle was last clicked
     private var handle: ImageView? = null
 
     //bitmap that holds the image to crop
     private var bitmap: Bitmap? =
         null // = BitmapFactory.decodeStream(resources.openRawResource(R.raw.chip))
+
+    //bounds of the image view the handles were last placed against
+    private val imageBounds = Rect()
 
     init {
 
@@ -162,6 +170,49 @@ class CropImageView : ConstraintLayout {
         defStyleAttr
     )
 
+    /**
+     * The crop surface is sized from the window, and handle positions are absolute pixels,
+     * so a resize would leave them at their old coordinates, clamped to the new bounds, and
+     * write back a different selection than the user made. Re-deriving them from the
+     * normalized coordinates keeps the selection intact.
+     * Done during layout because onDraw, which runs next, writes the handle positions back.
+     */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+
+        val iv = imageView ?: return
+
+        if (iv.left != imageBounds.left || iv.top != imageBounds.top ||
+            iv.right != imageBounds.right || iv.bottom != imageBounds.bottom) {
+
+            imageBounds.set(iv.left, iv.top, iv.right, iv.bottom)
+
+            positionHandlesFromNormalized()
+
+            invalidate()
+        }
+    }
+
+    /**
+     * Shapes the crop surface like the image, so normalized coordinates cover the whole image
+     * whichever way the device was held.
+     */
+    private fun matchImageShape(bmp: Bitmap) {
+
+        val iv = imageView ?: return
+        val params = iv.layoutParams as? ConstraintLayout.LayoutParams ?: return
+
+        val longSide = resources.getDimensionPixelSize(R.dimen.crop_image_max_height)
+        val shortSide = resources.getDimensionPixelSize(R.dimen.crop_image_max_width)
+        val landscape = bmp.width > bmp.height
+
+        params.dimensionRatio = "${bmp.width}:${bmp.height}"
+        params.matchConstraintMaxWidth = if (landscape) longSide else shortSide
+        params.matchConstraintMaxHeight = if (landscape) shortSide else longSide
+
+        iv.layoutParams = params
+    }
+
     private fun distance(x1: Float, y1: Float, x2: Float, y2: Float): Float {
         return sqrt((x2 - x1).toDouble() * (x2 - x1) + (y2 - y1).toDouble() * (y2 - y1)).toFloat()
     }
@@ -182,26 +233,13 @@ class CropImageView : ConstraintLayout {
                 withContext(Dispatchers.IO) {
 
                     //set the image uri from the handler
-                    BitmapFactory.decodeStream(context.contentResolver.openInputStream(imageUri))?.let { bmp ->
-
-                        bitmap = bmp
-
-                        //rotate bitmap if portrait
-                        if (bmp.width > bmp.height) {
-                            val matrix = android.graphics.Matrix()
-                            matrix.postRotate(90f)
-                            bitmap = Bitmap.createBitmap(
-                                bmp,
-                                0,
-                                0,
-                                bmp.width,
-                                bmp.height,
-                                matrix,
-                                true
-                            )
-                        }
+                    BitmapLoader.loadUpright(context, imageUri)?.let { bmp ->
 
                         withContext(Dispatchers.Main) {
+
+                            bitmap = bmp
+
+                            matchImageShape(bmp)
 
                             invalidate()
 
@@ -256,38 +294,31 @@ class CropImageView : ConstraintLayout {
         }
     }
 
+    /**
+     * Places the four handles from the normalized coordinates in the edit text, the source of
+     * truth for the selection. Safe to call whenever the image view's bounds change; it does
+     * not touch focus.
+     *
+     * @return true if the handles were repositioned
+     */
+    private fun positionHandlesFromNormalized(): Boolean {
+
+        val rect = parseRectCoordinates(editText?.text?.toString() ?: "") ?: return false
+
+        imageView?.let { iv ->
+            cropHandleTop?.y = iv.y + rect.top * iv.height - handleSize / 2
+            cropHandleBottom?.y = iv.y + rect.bottom * iv.height - handleSize / 2
+            cropHandleStart?.x = iv.x + rect.left * iv.width - handleSize / 2
+            cropHandleEnd?.x = iv.x + rect.right * iv.width - handleSize / 2
+        }
+
+        return true
+    }
+
     private fun submitCoordinatesToUi() {
-        val input = editText!!.text.toString()
-        if (input.isNotBlank()) {
-            val values = input.split(",")
-            if (values.size == 4) {
-                try {
-                    val topLeftX = values[0].toFloat()
-                    val topLeftY = values[1].toFloat()
-                    val bottomRightX = values[2].toFloat()
-                    val bottomRightY = values[3].toFloat()
-
-                    imageView?.let { iv ->
-                        cropHandleTop?.y =
-                            iv.y + topLeftY * iv.height - handleSize / 2
-                        cropHandleBottom?.y =
-                            iv.y + bottomRightY * iv.height - handleSize / 2
-                        cropHandleStart?.x =
-                            iv.x + topLeftX * iv.width - handleSize / 2
-                        cropHandleEnd?.x =
-                            iv.x + bottomRightX * iv.width - handleSize / 2
-                    }
-
-                    editText?.clearFocus()
-
-                    invalidate()
-
-                } catch (e: Exception) {
-
-                    e.printStackTrace()
-
-                }
-            }
+        if (positionHandlesFromNormalized()) {
+            editText?.clearFocus()
+            invalidate()
         }
     }
 
@@ -512,8 +543,9 @@ class CropImageView : ConstraintLayout {
                 (cropHandleBottom!!.y - imageView!!.y + handleSize / 2) / imageView!!.height
 
             editText?.setText(
+                //commas separate the values, so the decimals always need a point
                 String.format(
-                    Locale.getDefault(),
+                    Locale.US,
                     "%.2f, %.2f, %.2f, %.2f",
                     topLeftX,
                     topLeftY,
@@ -574,20 +606,22 @@ class CropImageView : ConstraintLayout {
             )
 
             //update handles to not cross each other
-            if (cropHandleTop!!.y > cropHandleBottom!!.y - MIN_DISTANCE_BETWEEN_HANDLES) {
-                cropHandleTop!!.y = round(cropHandleBottom!!.y - MIN_DISTANCE_BETWEEN_HANDLES)
+            val minGap = minDistanceBetweenHandles
+
+            if (cropHandleTop!!.y > cropHandleBottom!!.y - minGap) {
+                cropHandleTop!!.y = round(cropHandleBottom!!.y - minGap)
             }
 
-            if (cropHandleStart!!.x > cropHandleEnd!!.x - MIN_DISTANCE_BETWEEN_HANDLES) {
-                cropHandleStart!!.x = round(cropHandleEnd!!.x - MIN_DISTANCE_BETWEEN_HANDLES)
+            if (cropHandleStart!!.x > cropHandleEnd!!.x - minGap) {
+                cropHandleStart!!.x = round(cropHandleEnd!!.x - minGap)
             }
 
-            if (cropHandleBottom!!.y < cropHandleTop!!.y + MIN_DISTANCE_BETWEEN_HANDLES) {
-                cropHandleBottom!!.y = round(cropHandleTop!!.y + MIN_DISTANCE_BETWEEN_HANDLES)
+            if (cropHandleBottom!!.y < cropHandleTop!!.y + minGap) {
+                cropHandleBottom!!.y = round(cropHandleTop!!.y + minGap)
             }
 
-            if (cropHandleEnd!!.x < cropHandleStart!!.x + MIN_DISTANCE_BETWEEN_HANDLES) {
-                cropHandleEnd!!.x = round(cropHandleStart!!.x + MIN_DISTANCE_BETWEEN_HANDLES)
+            if (cropHandleEnd!!.x < cropHandleStart!!.x + minGap) {
+                cropHandleEnd!!.x = round(cropHandleStart!!.x + minGap)
             }
 
             //get midpoints

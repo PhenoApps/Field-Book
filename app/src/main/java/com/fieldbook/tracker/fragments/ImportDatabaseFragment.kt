@@ -1,60 +1,64 @@
 package com.fieldbook.tracker.fragments
 
 import android.app.ProgressDialog
-import android.content.Context
-import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.Html
-import android.util.Log
-import androidx.core.content.edit
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import com.fieldbook.tracker.R
-import com.fieldbook.tracker.activities.CollectActivity
-import com.fieldbook.tracker.database.DataHelper
-import com.fieldbook.tracker.objects.FieldObject
-import com.fieldbook.tracker.preferences.GeneralKeys
-import com.fieldbook.tracker.utilities.FieldSwitchImpl
 import com.fieldbook.tracker.utilities.Utils
+import com.fieldbook.tracker.viewmodels.ImportDatabaseViewModel
+import com.fieldbook.tracker.viewmodels.ImportDatabaseViewModel.State
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
+/**
+ * Imports a database file and shows its progress, then removes itself.
+ * Add it without a back stack entry.
+ */
 @AndroidEntryPoint
 class ImportDatabaseFragment : Fragment() {
 
     companion object {
         const val TAG = "ImportDatabaseFragment"
         const val FILE_EXTRA = "file"
+        private const val STARTED = "started"
     }
 
-    @Inject
-    lateinit var database: DataHelper
+    private val viewModel: ImportDatabaseViewModel by viewModels()
 
     private var dialog: ProgressDialog? = null
 
-    private var fail: Boolean = false
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-    //coroutine scope for launching background process
-    private val scope by lazy {
-        CoroutineScope(Dispatchers.IO)
+        // Android recreates this fragment when it restarts the screen, sometimes long after the
+        // import. Importing again would replace everything collected since.
+        if (savedInstanceState?.getBoolean(STARTED) != true) {
+            viewModel.start(arguments?.getString(FILE_EXTRA, null))
+        }
+
+        lifecycleScope.launch(Dispatchers.Main) {
+            viewModel.state.collect { state ->
+                when (state) {
+                    State.RUNNING -> showProgressBarLoadingDialog()
+                    // restored after the app was closed, there is nothing left to follow
+                    State.IDLE -> removeSelf()
+                    State.DONE -> removeSelf()
+                    State.FAILED -> {
+                        Utils.makeToast(context, getString(R.string.import_error_general))
+                        removeSelf()
+                    }
+                }
+            }
+        }
     }
 
-    private var mContext: Context? = null
-
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
-        mContext = context
-    }
-
-    override fun onDetach() {
-        super.onDetach()
-        mContext = null
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STARTED, true)
     }
 
     override fun onDestroy() {
@@ -62,162 +66,22 @@ class ImportDatabaseFragment : Fragment() {
         dialog?.dismiss()
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val fileString = arguments?.getString(FILE_EXTRA, null)
-
-        scope.launch {
-
-            withContext(Dispatchers.Main) {
-
-                showProgressBarLoadingDialog()
-
-            }
-
-            if (fileString != null) {
-
-                importSelectedFile(fileString)
-
-            }
-
-            endImportAndSelectField()
-        }
-    }
-
-    private fun importSelectedFile(fileString: String) {
-
-        val file = getFileFromUri(fileString)
-
-        if (file != null && file.name != null) {
-
-            database.close()
-
-            try {
-
-                database.open()
-
-                database.importDatabase(file) // (handles both .db and .zip)
-
-                //clear old preferences if we imported a .db file without any other data
-                //zip files should contain preference data
-                if (file.name?.endsWith(".db") ?: false) {
-
-                    clearPreferences()
-
-                }
-
-                selectFirstField()
-
-            } catch (e: Exception) {
-
-                Log.d(TAG, e.toString())
-
-                e.printStackTrace()
-
-                fail = true
-            }
-        }
-    }
-
-    private fun clearPreferences() {
-
-        // clear the previous preferences after a .db import
-        val preferences: SharedPreferences? = mContext?.let {
-            PreferenceManager.getDefaultSharedPreferences(it)
-        }
-
-        preferences?.edit {
-            putInt(GeneralKeys.SELECTED_FIELD_ID, -1)
-            putString(GeneralKeys.UNIQUE_NAME, "")
-            putString(GeneralKeys.PRIMARY_NAME, "")
-            putString(GeneralKeys.SECONDARY_NAME, "")
-            putBoolean(GeneralKeys.IMPORT_FIELD_FINISHED, false)
-            apply()
-        }
-    }
-
-    private suspend fun endImportAndSelectField() {
-
-        withContext(Dispatchers.Main) {
-
-            dialog?.dismiss()
-
-            if (fail) {
-
-                Utils.makeToast(mContext, context?.getString(R.string.import_error_general))
-
-            }
-
-            try {
-
-                selectFirstField()
-
-            } catch (e: Exception) {
-
-                e.printStackTrace()
-
-            }
-
-            CollectActivity.reloadData = true
-        }
-    }
-
-    private fun getFileFromUri(uriString: String): DocumentFile? {
-
-        return try {
-
-            mContext?.let { ctx ->
-
-                return DocumentFile.fromSingleUri(ctx, uriString.toUri())
-
-            }
-
-            null
-
-        } catch (e: Exception) {
-
-            e.printStackTrace()
-
-            null
-        }
+    private fun removeSelf() {
+        dialog?.dismiss()
+        parentFragmentManager.beginTransaction().remove(this).commitAllowingStateLoss()
     }
 
     private fun showProgressBarLoadingDialog() {
         // show only if the fragment is added to the activity
         if (isAdded) {
-            dialog = ProgressDialog(mContext, R.style.AppAlertDialog)
+            dialog = ProgressDialog(context, R.style.AppAlertDialog)
             dialog?.isIndeterminate = true
             dialog?.setCancelable(false)
             dialog?.setMessage(
                 Html
-                    .fromHtml(context?.getString(R.string.import_dialog_importing))
+                    .fromHtml(getString(R.string.import_dialog_importing))
             )
             dialog?.show()
         }
-    }
-
-    /**
-     * Queries the database for saved studies and calls switch field for the first one.
-     */
-    private fun selectFirstField() {
-        try {
-            val fs = database.getAllFieldObjects().toTypedArray<FieldObject>()
-            if (fs.isNotEmpty()) {
-                switchField(fs[0].studyId)
-            }
-        } catch (e: java.lang.Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    /**
-     * Calls database switch field on the given studyId.
-     *
-     * @param studyId the study id to switch to
-     */
-    private fun switchField(studyId: Int) {
-        val fieldSwitcher = mContext?.let { FieldSwitchImpl(it) }
-        fieldSwitcher?.switchField(studyId)
     }
 }

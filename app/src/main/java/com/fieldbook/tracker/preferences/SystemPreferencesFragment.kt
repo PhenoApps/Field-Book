@@ -76,7 +76,6 @@ class SystemPreferencesFragment : PreferenceFragmentCompat(),
                 val exportFragment = ExportDatabaseFragment().apply { arguments = args }
                 childFragmentManager.beginTransaction()
                     .add(exportFragment, ExportDatabaseFragment.TAG)
-                    .addToBackStack(null)
                     .commit()
             }
             true

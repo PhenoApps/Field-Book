@@ -25,6 +25,10 @@ class OptionalSetupItem @JvmOverloads constructor(
         titleView = view.findViewById(R.id.setup_title)
         summaryView = view.findViewById(R.id.setup_summary)
         setupCheckBox = view.findViewById(R.id.setup_checkbox)
+
+        // every item's checkbox has the same id, so Android would restore them all to the state
+        // of the last one
+        setupCheckBox.isSaveEnabled = false
     }
 
     fun setTitle(title: String) {

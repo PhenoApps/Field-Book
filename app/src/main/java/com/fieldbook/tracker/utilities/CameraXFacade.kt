@@ -11,10 +11,16 @@ import android.graphics.ColorFilter
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.Size
 import android.util.TypedValue
+import android.view.Surface
 import android.view.View
+import android.view.WindowManager
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -40,6 +46,7 @@ import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.fieldbook.tracker.R
 import com.fieldbook.tracker.activities.ThemedActivity
@@ -95,6 +102,13 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         }, ContextCompat.getMainExecutor(context))
     }
 
+    // Use cases from the most recent bind, kept so target rotation can be updated without
+    // rebinding (a rebind would drop an in-flight recording).
+    private var boundImageCapture: ImageCapture? = null
+    private var boundPreview: Preview? = null
+    private var boundAnalysis: ImageAnalysis? = null
+    private var boundVideoCapture: VideoCapture<Recorder>? = null
+
     /** Applies the trait's zoom stop to the bound camera; released on every [unbind]. */
     val zoom by lazy { CameraZoomController(context as LifecycleOwner) }
 
@@ -103,6 +117,108 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         monitor = null
         zoom.release()
         cameraXInstance.get().unbindAll()
+        boundImageCapture = null
+        boundPreview = null
+        boundAnalysis = null
+        boundVideoCapture = null
+        unregisterDisplayListener()
+    }
+
+    private val displayManager by lazy {
+        context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    }
+
+    /**
+     * A 180 degree rotation changes the display rotation without changing the Configuration, so
+     * no configuration callback fires. Without this listener the use cases keep a stale target
+     * rotation and images are saved upside down.
+     */
+    private var displayListener: DisplayManager.DisplayListener? = null
+
+    // the system holds the listener, and through it the activity, and closing the activity
+    // doesn't call unbind
+    private val displayListenerCleanup = object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) = unregisterDisplayListener()
+    }
+
+    private fun registerDisplayListener() {
+
+        if (displayListener != null) return
+
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) {
+                val boundDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.display?.displayId
+                } else {
+                    @Suppress("DEPRECATION")
+                    (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.displayId
+                }
+                if (displayId == boundDisplayId) {
+                    updateTargetRotation()
+                }
+            }
+        }
+
+        try {
+            displayManager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+            displayListener = listener
+            (context as? LifecycleOwner)?.lifecycle?.addObserver(displayListenerCleanup)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not register display listener", e)
+        }
+    }
+
+    private fun unregisterDisplayListener() {
+        displayListener?.let {
+            try {
+                displayManager.unregisterDisplayListener(it)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not unregister display listener", e)
+            }
+        }
+        displayListener = null
+    }
+
+    /**
+     * The display rotation the camera use cases should target. This used to be ROTATION_0 by
+     * accident: [ProcessCameraProvider.bindToLifecycle] defaults to the display rotation at bind
+     * time, and every camera surface lived in a portrait-locked activity. Above sw600dp that
+     * lock is ignored, and a wrong target rotation changes both the EXIF orientation of saved
+     * images and which edge of the frame the normalized crop rect lands on.
+     */
+    private fun currentRotation(): Int = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read display rotation, defaulting to ROTATION_0", e)
+        Surface.ROTATION_0
+    }
+
+    /**
+     * Re-applies the current display rotation to the bound use cases. Does not rebind, so an
+     * in-flight recording is unaffected. Call from onConfigurationChanged on any activity
+     * hosting a camera surface.
+     */
+    fun updateTargetRotation() {
+        val rotation = currentRotation()
+        boundImageCapture?.targetRotation = rotation
+        boundPreview?.targetRotation = rotation
+        boundAnalysis?.targetRotation = rotation
+        boundVideoCapture?.targetRotation = rotation
+        cropDrawableHost?.invalidate()
+    }
+
+    /** Size of the frames the preview shows, as displayed, or null while nothing is bound. */
+    private fun previewFrameSize(): Size? {
+        val info = boundPreview?.resolutionInfo ?: return null
+        val size = info.resolution
+        return if (info.rotationDegrees % 180 == 0) size else Size(size.height, size.width)
     }
 
     // tracks AE/AWB convergence for the currently bound session
@@ -444,6 +560,8 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 attachMonitor(builder)
 
+                builder.setTargetRotation(currentRotation())
+
                 val imageCapture = builder.build()
 
                 val camera = cameraXInstance.get().bindToLifecycle(
@@ -451,6 +569,9 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                     currentSelector,
                     imageCapture
                 )
+
+                boundImageCapture = imageCapture
+                registerDisplayListener()
 
                 camera to imageCapture
             }
@@ -524,7 +645,7 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             )
             val color = typedValue.data
 
-            val drawable = CropOverlayDrawable(previewView, rect, color)
+            val drawable = CropOverlayDrawable(previewView, rect, color, ::previewFrameSize)
             cropDrawable = drawable
 
             // swap old and new drawables in the same frame so the overlay never disappears
@@ -590,6 +711,11 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 attachMonitor(prevBuilder)
 
+                val rotation = currentRotation()
+                builder.setTargetRotation(rotation)
+                prevBuilder.setTargetRotation(rotation)
+                analysis?.targetRotation = rotation
+
                 val imageCapture = builder.build()
 
                 val p = prevBuilder.build()
@@ -609,6 +735,12 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                     currentSelector,
                     useCaseGroupBuilder.build()
                 )
+
+                boundImageCapture = imageCapture
+                boundPreview = p
+                boundAnalysis = analysis
+                registerDisplayListener()
+                cropDrawableHost?.invalidate()
 
                 camera to imageCapture
             }
@@ -653,6 +785,10 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
             prevBuilder.setResolutionSelector(resolutionSelector)
         }
 
+        val rotation = currentRotation()
+        prevBuilder.setTargetRotation(rotation)
+        analysis?.targetRotation = rotation
+
         val p = prevBuilder.build()
 
         p.surfaceProvider = previewView?.surfaceProvider
@@ -664,7 +800,11 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         val recorder = Recorder.Builder().setExecutor(exec)
             .setAspectRatio(AspectRatio.RATIO_4_3)
             .build()
-        val videoCapture = VideoCapture.withOutput(recorder)
+        // Builder rather than withOutput(): the latter has no target rotation hook, without
+        // which a recording is saved with the wrong rotation
+        val videoCapture = VideoCapture.Builder(recorder)
+            .setTargetRotation(rotation)
+            .build()
 
         val useCaseGroupBuilder = UseCaseGroup.Builder()
         useCaseGroupBuilder.addUseCase(p)
@@ -680,6 +820,12 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
                 useCaseGroup
             )
 
+            boundPreview = p
+            boundAnalysis = analysis
+            boundVideoCapture = videoCapture
+            registerDisplayListener()
+            cropDrawableHost?.invalidate()
+
             Log.d(TAG, "Camera lifecycle bound for video: ${camera.cameraInfo}")
 
             // CameraX keeps capture options after unbinding, so clear any exposure or white balance
@@ -694,11 +840,13 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
         }
     }
 
-    // Drawable that dims the area outside of a normalized crop rect (values 0..1)
+    // Drawable that dims the area outside of a normalized crop rect (values 0..1).
+    // The rect is relative to the camera frame, which the preview view scales and centers.
     private class CropOverlayDrawable(
         private val previewView: PreviewView,
         private val normalizedRect: RectF,
-        private val dimColor: Int
+        private val dimColor: Int,
+        private val frameSize: () -> Size?
     ) : Drawable() {
 
         private val paint = Paint().apply {
@@ -714,29 +862,52 @@ class CameraXFacade @Inject constructor(@param:ActivityContext private val conte
 
                 if (w <= 0f || h <= 0f) return
 
+                // the frame's size in the view, it has bars around it when fit and is cut off when filling
+                val frame = frameSize()?.takeIf { it.width > 0 && it.height > 0 }
+                val scale = frame?.let {
+                    val scaleX = w / it.width
+                    val scaleY = h / it.height
+                    when (previewView.scaleType) {
+                        PreviewView.ScaleType.FIT_START,
+                        PreviewView.ScaleType.FIT_CENTER,
+                        PreviewView.ScaleType.FIT_END -> minOf(scaleX, scaleY)
+                        else -> maxOf(scaleX, scaleY)
+                    }
+                }
+                val frameWidth = if (frame != null && scale != null) frame.width * scale else w
+                val frameHeight = if (frame != null && scale != null) frame.height * scale else h
+                val frameLeft = (w - frameWidth) / 2
+                val frameTop = (h - frameHeight) / 2
+
+                // visible part of the frame, the bars around it aren't dimmed
+                val visibleLeft = frameLeft.coerceAtLeast(0f)
+                val visibleTop = frameTop.coerceAtLeast(0f)
+                val visibleRight = (frameLeft + frameWidth).coerceAtMost(w)
+                val visibleBottom = (frameTop + frameHeight).coerceAtMost(h)
+
                 // compute crop rect in view coordinates
-                val left = normalizedRect.left * w
-                val top = normalizedRect.top * h
-                val right = normalizedRect.right * w
-                val bottom = normalizedRect.bottom * h
+                val left = frameLeft + normalizedRect.left * frameWidth
+                val top = frameTop + normalizedRect.top * frameHeight
+                val right = frameLeft + normalizedRect.right * frameWidth
+                val bottom = frameTop + normalizedRect.bottom * frameHeight
 
                 // add a small padding to the crop rect visually
                 val pad = 8f
-                val topAdj = (top - pad).coerceAtLeast(0f)
-                val bottomAdj = (bottom + pad).coerceAtMost(h)
-                val leftAdj = (left - pad).coerceAtLeast(0f)
-                val rightAdj = (right + pad).coerceAtMost(w)
+                val topAdj = (top - pad).coerceIn(visibleTop, visibleBottom)
+                val bottomAdj = (bottom + pad).coerceIn(visibleTop, visibleBottom)
+                val leftAdj = (left - pad).coerceIn(visibleLeft, visibleRight)
+                val rightAdj = (right + pad).coerceIn(visibleLeft, visibleRight)
 
                 // draw four rectangles around the crop area (top, left, right, bottom)
                 paint.color = dimColor
                 // top
-                canvas.drawRect(0f, 0f, w, topAdj, paint)
+                canvas.drawRect(visibleLeft, visibleTop, visibleRight, topAdj, paint)
                 // left
-                canvas.drawRect(0f, topAdj, leftAdj, bottomAdj, paint)
+                canvas.drawRect(visibleLeft, topAdj, leftAdj, bottomAdj, paint)
                 // right
-                canvas.drawRect(rightAdj, topAdj, w, bottomAdj, paint)
+                canvas.drawRect(rightAdj, topAdj, visibleRight, bottomAdj, paint)
                 // bottom
-                canvas.drawRect(0f, bottomAdj, w, h, paint)
+                canvas.drawRect(visibleLeft, bottomAdj, visibleRight, visibleBottom, paint)
 
             } catch (e: Exception) {
                 // swallow layout/draw errors

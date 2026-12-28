@@ -64,21 +64,27 @@ object InsetHandler {
     }
 
     /**
-     * Apply margins to UI elements instead of root
+     * Apply margins to UI elements instead of root.
+     * Call once: the listener runs again whenever the insets change, such as on rotation,
+     * and adds them to the margins the views had when this was called.
      */
     fun setupCameraInsets(rootView: View, titleView: View? = null, shutterButton: ImageButton? = null) {
+
+        val titleTopMargin = (titleView?.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+        val shutterBottomMargin = (shutterButton?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
             val systemBars = insets.getInsets(systemBarOrDisplayCutout)
 
             titleView?.let { title ->
                 val params = title.layoutParams as ViewGroup.MarginLayoutParams
-                params.topMargin = params.topMargin + systemBars.top
+                params.topMargin = titleTopMargin + systemBars.top
                 title.layoutParams = params
             }
 
             shutterButton?.let { button ->
                 val params = button.layoutParams as ViewGroup.MarginLayoutParams
-                params.bottomMargin = params.bottomMargin + systemBars.bottom
+                params.bottomMargin = shutterBottomMargin + systemBars.bottom
                 button.layoutParams = params
             }
 
