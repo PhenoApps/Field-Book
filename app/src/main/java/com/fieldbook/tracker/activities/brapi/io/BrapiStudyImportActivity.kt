@@ -346,6 +346,14 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
         }
     }
 
+    /**
+     * Names from the server are free text that become column names: strip the characters that break
+     * the dynamic queries, and commas since sort columns are saved comma-separated.
+     * The result is empty if nothing usable is left.
+     */
+    private fun toAttributeName(name: String) =
+        DataHelper.replaceSpecialChars(name).replace(Regex("[,\\s]+"), " ").trim()
+
     private fun getAttributes(studyDbId: String): Map<String, Map<String, String>> {
 
         val unitAttributes = hashMapOf<String, Map<String, String>>()
@@ -365,10 +373,11 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
 
             unit.additionalInfo?.entrySet()?.forEach { (key, value) ->
                 try {
-                    value?.takeIf { it.isJsonPrimitive || it.isJsonArray }
+                    val name = toAttributeName(key)
+                    value?.takeIf { name.isNotEmpty() && (it.isJsonPrimitive || it.isJsonArray) }
                         ?.asString
                         ?.takeIf { it.isNotEmpty() }
-                        ?.let { attributes[key] = it }
+                        ?.let { attributes[name] = it }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed loading additionalInfo $key, $value", e)
                 }
@@ -382,11 +391,8 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
                 val modality = treatment.modality?.trim()?.takeIf { it.isNotEmpty() }
                 val value = modality ?: factor ?: return@forEach
 
-                //factor is free text that becomes a column name: strip characters that break the
-                //dynamic queries, and commas since sort columns are saved comma-separated
                 val name = if (factor != null && modality != null) {
-                    DataHelper.replaceSpecialChars(factor).replace(Regex("[,\\s]+"), " ").trim()
-                        .takeUnless { it.equals("Treatment", ignoreCase = true) } ?: ""
+                    toAttributeName(factor).takeUnless { it.equals("Treatment", ignoreCase = true) } ?: ""
                 } else ""
 
                 //the prefix keeps factors from colliding with other attributes, e.g. Block or id
@@ -400,8 +406,9 @@ class BrapiStudyImportActivity : ThemedActivity(), CoroutineScope by MainScope()
             val position = unit.observationUnitPosition
             if (position != null) {
                 position.observationLevelRelationships?.forEach { level ->
-                    if (level.levelName != null) {
-                        attributes[level.levelName.replaceFirstChar {
+                    val name = level.levelName?.let { toAttributeName(it) }
+                    if (!name.isNullOrEmpty()) {
+                        attributes[name.replaceFirstChar {
                             if (it.isLowerCase()) it.titlecase(
                                 Locale.getDefault()
                             ) else it.toString()
