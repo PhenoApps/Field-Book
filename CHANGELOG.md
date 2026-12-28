@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
 
 ### Changed
+- Field treatment factors now imported via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1554)
 - Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
 
 ### Fixed
