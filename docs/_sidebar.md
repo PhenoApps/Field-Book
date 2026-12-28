@@ -38,6 +38,7 @@
     * [Behavior](settings/settings-behavior.md)
     * [Location](settings/settings-location.md)
     * [Sounds](settings/settings-sounds.md)
+    * [Labels](settings/settings-labels.md)
     * [BrAPI](settings/settings-brapi.md)
     * [System](settings/settings-system.md)
     * [Storage](settings/settings-storage.md)

@@ -2,12 +2,13 @@
 
 # Settings
 
+<!-- TODO: replace settings_framed.png, it doesn't show the new Labels entry between Sounds and BrAPI. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/settings/settings_framed.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>Settings screen layout</i></figcaption> 
 </figure>
 
-Field Book settings are grouped into ten subcategories:
+Field Book settings are grouped into eleven subcategories:
 
 - <img class="icon" src="_static/icons/settings/main/account.png"> [Profile Settings](settings/settings-profile.md) set the identity of the person collecting data.
 - <img class="icon" src="_static/icons/settings/main/view-grid-outline.png"> [Appearance Settings](settings/settings-appearance.md) change language, theme, icons, or layouts.
@@ -15,6 +16,7 @@ Field Book settings are grouped into ten subcategories:
 - <img class="icon" src="_static/icons/settings/main/directions.png"> [Behavior Settings](settings/settings-behavior.md) modify default collect actions.
 - <img class="icon" src="_static/icons/settings/main/map-search.png"> [Location Settings](settings/settings-location.md) modify location details and manage geonavigation.
 - <img class="icon" src="_static/icons/settings/main/volume-high.png"> [Sound Settings](settings/settings-sounds.md) toggle sound notifications for collection activities.
+- <img class="icon" src="_static/icons/settings/main/tag-text-outline.png"> [Labels Settings](settings/settings-labels.md) manage label templates and choose the label printer.
 - <img class="icon" src="_static/icons/settings/main/server-network.png"> [Brapi Settings](settings/settings-brapi.md) connect to an external data source using the Breeding API (BrAPI).
 - <img class="icon" src="_static/icons/settings/main/cog-outline.png"> [System Settings](settings/settings-system.md) change import, export, and file sharing defaults.
 - <img class="icon" src="_static/icons/settings/main/database-cog.png"> [Storage Settings](settings/settings-storage.md) modify storage location and internal database settings.
