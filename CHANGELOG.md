@@ -8,12 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- GoPro integration improvements (https://github.com/PhenoApps/Field-Book/pull/1568)
+- Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
 
 ### Changed
 - Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
 
 ### Fixed
+- GoPro bug fixes and optimizations (https://github.com/PhenoApps/Field-Book/pull/1568)
 
 ## [v7.3.6] - 2026-12-28
 
