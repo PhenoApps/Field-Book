@@ -8,9 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Canopy cover trait now allows for repeated measures (https://github.com/PhenoApps/Field-Book/pull/1585)
 
 ### Changed
+
+### Fixed
+
+## [v7.3.6] - 2026-12-28
+
+### Added
+- Canopy cover trait now allows for repeated measures (https://github.com/PhenoApps/Field-Book/pull/1585)
 
 ### Fixed
 - Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1584)
@@ -1029,3 +1035,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [v7.3.3]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.3
 [v7.3.4]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.4
 [v7.3.5]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.5
+[v7.3.6]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.6
