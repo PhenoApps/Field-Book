@@ -46,10 +46,6 @@ class ZplRendererImpl : ZplRenderer {
         private const val MAX_CACHE_ENTRIES = 32
     }
 
-    fun clearCache() {
-        bitMatrixCache.evictAll()
-    }
-
     override fun render(
         canvas: Canvas,
         label: ZplLabel,

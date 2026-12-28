@@ -13,15 +13,12 @@ import android.widget.Toast
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.graphics.toColorInt
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.fieldbook.tracker.R
 import com.fieldbook.tracker.activities.CollectActivity
 import com.fieldbook.tracker.adapters.AttributeAdapter
 import com.fieldbook.tracker.database.DataHelper
 import com.fieldbook.tracker.dialogs.AttributeChooserDialog
-import com.fieldbook.tracker.dialogs.LabelFieldChooserDialog
 import com.fieldbook.tracker.preferences.GeneralKeys
 import com.fieldbook.tracker.printing.LabelFieldsDialog
 import com.fieldbook.tracker.printing.LabelPrintConfigDialog
@@ -310,7 +307,7 @@ class LabelPrintTraitLayout : BaseTraitLayout {
     private fun showAttributeChooserDialog() {
         val activity = mActivity as? CollectActivity ?: return
 
-        val dialog = LabelFieldChooserDialog()
+        val dialog = AttributeChooserDialog.newInstance()
         dialog.setOnAttributeSelectedListener(object :
             AttributeChooserDialog.OnAttributeSelectedListener {
             override fun onAttributeSelected(model: AttributeAdapter.AttributeModel) {
@@ -506,10 +503,6 @@ class LabelPrintTraitLayout : BaseTraitLayout {
 
     override fun refreshLayout(onNew: Boolean?) {
         super.refreshLayout(onNew)
-        // CollectActivity refreshes the layout in onDestroy, when the backup started in onPause
-        // may have closed the database, and there's nothing left to show anyway
-        val lifecycle = (mActivity as? LifecycleOwner)?.lifecycle
-        if (lifecycle?.currentState == Lifecycle.State.DESTROYED) return
         resolveTemplate()
         store.currentPlotIdState.value = currentRange?.uniqueId
         refreshPrinterConnectionState()

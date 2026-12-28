@@ -13,8 +13,6 @@ object ZplGenerator {
 
     const val WIDTH_3X2 = 609
     const val HEIGHT_3X2 = 406
-    const val WIDTH_2X1 = 406
-    const val HEIGHT_2X1 = 203
 
     /** Leaves the media type or tracking out of the template, so the printer's own setting applies. */
     const val PRINTER_SETTING = "Printer Setting"

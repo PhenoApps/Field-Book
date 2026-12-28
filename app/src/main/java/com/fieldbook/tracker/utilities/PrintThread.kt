@@ -4,7 +4,6 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.fieldbook.tracker.R
@@ -55,9 +54,7 @@ class PrintThread(private val ctx: Context, private val btName: String) : Thread
 
         if (btName.isBlank()) {
 
-            val notPaired = ctx.getString(R.string.no_device_paired)
-
-            Toast.makeText(ctx, notPaired, Toast.LENGTH_SHORT).show()
+            sendMessage(R.string.no_device_paired)
 
         } else {
 
@@ -107,7 +104,6 @@ class PrintThread(private val ctx: Context, private val btName: String) : Thread
                             intent.putExtra("numLabels", mLabelCommands.size)
                             intent.putExtra("plotId", plotId)
                             intent.putExtra("traitId", trait?.id)
-                            intent.putExtra("traitFormat", trait?.format)
 
                         } else if (printerStatus.isHeadOpen) {
 

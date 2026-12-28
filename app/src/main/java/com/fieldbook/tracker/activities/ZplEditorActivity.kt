@@ -35,8 +35,6 @@ class ZplEditorActivity : ThemedActivity() {
         private const val BLUETOOTH_PERMISSION_REQUEST_CODE = 100
         /** Id of the template to edit, omit to create a new template. */
         const val EXTRA_TEMPLATE_ID = "template_id"
-        const val RESULT_ZPL = "result_zpl"
-        const val RESULT_TEMPLATE_NAME = "result_template_name"
         const val RESULT_TEMPLATE_ID = "result_template_id"
     }
 
@@ -88,16 +86,8 @@ class ZplEditorActivity : ThemedActivity() {
                     otherTemplateNames = otherTemplateNames,
                     onDismiss = {
                         val savedId = savedTemplateId
-                        val savedName = savedId?.let { templateRepository.getTemplateName(it) }
-                        val savedZpl = savedId?.let { templateRepository.getTemplate(it) }
-
-                        if (savedId != null && savedName != null && savedZpl != null) {
-                            val resultIntent = Intent().apply {
-                                putExtra(RESULT_TEMPLATE_ID, savedId)
-                                putExtra(RESULT_ZPL, savedZpl)
-                                putExtra(RESULT_TEMPLATE_NAME, savedName)
-                            }
-                            setResult(RESULT_OK, resultIntent)
+                        if (savedId != null) {
+                            setResult(RESULT_OK, Intent().putExtra(RESULT_TEMPLATE_ID, savedId))
                         } else {
                             setResult(RESULT_CANCELED)
                         }
