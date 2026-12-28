@@ -55,6 +55,8 @@ object FieldImportValidator {
         val errors: List<FieldImportError>,
     ) {
         val uniqueIds: List<String> get() = rows.map { it.values[uniqueIndex] }
+
+        val rowValues: List<List<String>> get() = rows.map { it.values }
     }
 
     /**

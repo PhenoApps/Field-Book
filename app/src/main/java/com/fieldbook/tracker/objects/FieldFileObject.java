@@ -21,6 +21,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.Locale;
 import java.util.UUID;
 
 import jxl.Workbook;
@@ -334,7 +335,8 @@ public class FieldFileObject {
     public static class FieldFileXlsx extends FieldFileBase {
         private XSSFWorkbook wb;
         private FormulaEvaluator evaluator;
-        private final DataFormatter formatter = new DataFormatter();
+        // a fixed locale so decimals are always written with a point, whatever the device's language
+        private final DataFormatter formatter = new DataFormatter(Locale.US);
         private int currentRow;
 
         FieldFileXlsx(final Context ctx, final Uri path) {

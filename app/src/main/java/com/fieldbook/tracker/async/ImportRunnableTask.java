@@ -44,8 +44,8 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
     /** Problems in the file, or ids another field already uses; any of these stops the import. */
     private List<FieldImportError> errors = Collections.emptyList();
-    /** Row being inserted when an unexpected error stopped the import, or -1. */
-    private int failedRow = -1;
+    /** Set when the rows don't fit in memory. */
+    private boolean tooLarge = false;
     boolean fail;
     boolean containsDuplicates = false;
     boolean fieldNameExists = false;
@@ -113,11 +113,7 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
                     return studyId;
                 }
 
-                for (FieldImportValidator.Row row : file.getRows()) {
-                    failedRow = row.getNumber();
-                    database.createFieldData(studyId, file.getColumns(), row.getValues());
-                }
-                failedRow = -1;
+                database.createFieldDataRows(studyId, file.getColumns(), file.getRowValues());
 
                 database.setTransactionSuccessfull();
 
@@ -128,7 +124,12 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
             database.updateImportDate(studyId);
 
         } catch (Exception e) {
-            Log.e(TAG, "Field import failed at row " + failedRow, e);
+            Log.e(TAG, "Field import failed", e);
+            fail = true;
+        } catch (OutOfMemoryError oom) {
+            // every row is held in memory until the whole file has been checked
+            Log.e(TAG, "Field file is too large to import", oom);
+            tooLarge = true;
             fail = true;
         }
 
@@ -216,8 +217,11 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
             return context.getString(R.string.import_runnable_field_name_exists);
         } else if (!errors.isEmpty()) {
             return FieldImportErrorMessages.format(context, errors);
-        } else if (failedRow > 0) {
-            return context.getString(R.string.import_runnable_create_field_data_failed, failedRow);
+        } else if (tooLarge) {
+            // spreadsheets need far more memory than the same data as csv
+            return context.getString(mFieldFile.isCSV()
+                    ? R.string.import_error_file_too_large
+                    : R.string.act_field_editor_file_too_large);
         } else {
             return context.getString(R.string.act_field_editor_load_file_failed);
         }

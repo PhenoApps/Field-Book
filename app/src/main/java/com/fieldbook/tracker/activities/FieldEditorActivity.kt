@@ -746,11 +746,6 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
     }
 
     private fun loadFile(fieldFile: FieldFileObject.FieldFileBase) {
-        if (fieldFile.openFailed) {
-            Utils.makeToast(this, getString(R.string.act_field_editor_file_open_failed))
-            return
-        }
-
         val importColumns = fieldFile.columns ?: run {
             // in some cases getColumns is returning null, so print an error message to the user
             val message = if (fieldFile.isTooLarge) {
@@ -759,6 +754,12 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
                 R.string.act_field_editor_failed_to_read_columns
             }
             Utils.makeToast(this, getString(message))
+            return
+        }
+
+        // reading the columns opens the file, so a corrupt or protected file is only known to have failed now
+        if (fieldFile.openFailed) {
+            Utils.makeToast(this, getString(R.string.act_field_editor_file_open_failed))
             return
         }
 
