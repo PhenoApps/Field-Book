@@ -441,10 +441,12 @@ public class FieldFileObject {
 
                     ArrayList<String> columns = new ArrayList<>();
 
-                    for (Iterator<Cell> it = headerRow.cellIterator(); it.hasNext();) {
-                        XSSFCell cell = (XSSFCell) it.next();
+                    // read by position like readNext, a cell iterator skips missing cells
+                    // which would shift the position of every column after them
+                    for (int i = 0; i < headerRow.getLastCellNum(); i++) {
+                        XSSFCell cell = headerRow.getCell(i);
 
-                        columns.add(cell.getStringCellValue());
+                        columns.add(cell == null ? "" : cell.getStringCellValue());
 
                     }
 
