@@ -154,15 +154,16 @@ class TemplateRepository @Inject constructor(
     }
 
     /**
-     * Sets the built-in default template as the default when no default is set.
+     * Sets a default template when there is none, or the default was deleted: the built-in
+     * default if it still exists, otherwise the first template by name.
      * The built-in templates themselves are installed with the database (see
      * ZplTemplateMigratorVersion22), so deleted built-ins stay deleted.
      */
     fun ensureDefaultTemplate() {
         importPreviousSettings()
         if (getDefaultTemplateId() == null) {
-            getAllTemplates().entries
-                .find { it.value == BUILT_IN_DEFAULT_TEMPLATE_NAME }
+            val templates = getAllTemplates().entries.sortedBy { it.value.lowercase() }
+            (templates.find { it.value == BUILT_IN_DEFAULT_TEMPLATE_NAME } ?: templates.firstOrNull())
                 ?.let { setDefaultTemplateId(it.key) }
         }
     }

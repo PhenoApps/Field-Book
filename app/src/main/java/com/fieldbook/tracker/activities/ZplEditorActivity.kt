@@ -49,7 +49,8 @@ class ZplEditorActivity : ThemedActivity() {
     private var savedTemplateId: String? = null
 
     private val exportLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
+        // a text type would add .txt after the .zpl extension
+        ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri == null) return@registerForActivityResult
 
