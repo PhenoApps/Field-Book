@@ -85,4 +85,5 @@ object ObservationVariableAttributeDetailsView {
     const val CANOPY_SENSITIVITY = "canopySensitivity"
     const val DURATION = "duration"
     const val CAPTURE_VIDEO = "captureVideo"
+    const val OUTLIER_DETECTION = "outlierDetection"
 }

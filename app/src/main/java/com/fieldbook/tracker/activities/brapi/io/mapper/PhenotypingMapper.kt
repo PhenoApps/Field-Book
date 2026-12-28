@@ -30,13 +30,11 @@ fun BrAPIObservationVariable.toTraitObject(context: Context) = TraitObject().als
         it.traitDataSource = url
     }
 
-    scale?.validValues?.minimumValue?.let { min ->
-        it.minimum = min.toString()
-    }
-
-    scale?.validValues?.maximumValue?.let { max ->
-        it.maximum = max.toString()
-    }
+    // only attributes set here are saved when a trait is re-imported, so set these even when the
+    // server has no value, otherwise limits it has since removed would be kept
+    it.minimum = scale?.validValues?.minimumValue?.toString() ?: ""
+    it.maximum = scale?.validValues?.maximumValue?.toString() ?: ""
+    it.categories = ""
 
     val dataType = scale?.dataType
     it.format = if (dataType != null) {
@@ -45,9 +43,10 @@ fun BrAPIObservationVariable.toTraitObject(context: Context) = TraitObject().als
         "text"
     }
 
-    if (it.format == "multicat") { // convert brapi multicat to field book categorical
+    // convert brapi multicat to field book categorical
+    it.allowMulticat = it.format == "multicat"
+    if (it.allowMulticat) {
         it.format = "categorical"
-        it.allowMulticat = true
     }
 
     scale?.validValues?.categories?.let { categories ->

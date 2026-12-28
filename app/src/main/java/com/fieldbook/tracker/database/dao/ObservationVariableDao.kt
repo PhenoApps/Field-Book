@@ -314,68 +314,30 @@ class ObservationVariableDao {
             }, "${ObservationVariable.PK} = ?", arrayOf(id))
         }
 
-        fun editTraits(id: String, trait: String, traitAlias: String, format: String, defaultValue: String,
-                       minimum: String, maximum: String, details: String, categories: String,
-                       closeKeyboardOnOpen: Boolean,
-                       cropImage: Boolean,
-                       saveImage: Boolean,
-                       useDayOfYear: Boolean,
-                       categoryDisplayValue: Boolean,
-                       resourceFile: String,
-                       synonyms: List<String>,
-                       decimalPlacesRequired: String,
-                       mathSymbolsEnabled: Boolean,
-                       allowMulticat: Boolean,
-                       repeatMeasure: Boolean,
-                       autoSwitchPlot: Boolean,
-                       unit: String,
-                       invalidValues: Boolean,
-                       attachPhoto: Boolean,
-                       attachVideo: Boolean,
-                       attachAudio: Boolean): Long = withDatabase { db ->
+        /**
+         * Updates the trait's columns and saves every attribute value it holds,
+         * so new attributes are persisted without needing to be listed here.
+         */
+        fun updateTrait(t: TraitObject): Long = withDatabase { db ->
 
-           val contentValues = ContentValues().apply {
-               put("observation_variable_name", trait)
-               put("observation_variable_alias", traitAlias)
-               put("variable_synonyms", serializeSynonyms(synonyms))
-               put("observation_variable_field_book_format", format)
-               put("default_value", defaultValue)
-               put("observation_variable_details", details)
-           }
+            val contentValues = ContentValues().apply {
+                put("observation_variable_name", t.name)
+                put("observation_variable_alias", t.alias)
+                put("variable_synonyms", serializeSynonyms(t.synonyms))
+                put("observation_variable_field_book_format", t.format)
+                put("default_value", t.defaultValue)
+                put("observation_variable_details", t.details)
+            }
 
             val rowid = db.update(
                 ObservationVariable.tableName,
                 contentValues,
                 "${ObservationVariable.PK} = ?",
-                arrayOf(id)
+                arrayOf(t.id)
             ).toLong()
 
             if (rowid > 0) {
-                // save attributes and their values
-                val traitObj = TraitObject().apply {
-                    this.id = id
-                    this.minimum = minimum
-                    this.maximum = maximum
-                    this.categories = categories
-                    this.closeKeyboardOnOpen = closeKeyboardOnOpen
-                    this.cropImage = cropImage
-                    this.saveImage = saveImage
-                    this.useDayOfYear = useDayOfYear
-                    this.categoryDisplayValue = categoryDisplayValue
-                    this.resourceFile = resourceFile
-                    this.maxDecimalPlaces = decimalPlacesRequired
-                    this.mathSymbolsEnabled = mathSymbolsEnabled
-                    this.allowMulticat = allowMulticat
-                    this.repeatedMeasures = repeatMeasure
-                    this.autoSwitchPlot = autoSwitchPlot
-                    this.unit = unit
-                    this.invalidValues = invalidValues
-                    this.attachPhoto = attachPhoto
-                    this.attachVideo = attachVideo
-                    this.attachAudio = attachAudio
-                }
-
-                traitObj.saveAttributeValues()
+                t.saveAttributeValues()
             }
 
             rowid
