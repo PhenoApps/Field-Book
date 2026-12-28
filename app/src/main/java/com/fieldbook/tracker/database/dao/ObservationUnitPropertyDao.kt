@@ -231,9 +231,7 @@ class ObservationUnitPropertyDao {
                 val sortSpec = getSortSpec(context, db, studyId.toString())
                 val unitAttributes = (fieldList.filterNotNull() + sortSpec.columns).distinct()
 
-                val unitSelectAttributes = unitAttributes.joinToString(", ") { attributeName ->
-                    "MAX(CASE WHEN attr.observation_unit_attribute_name = '$attributeName' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$attributeName\""
-                }
+                val unitSelectAttributes = selectAttributeColumns(unitAttributes)
 
                 val obsSelectAttributes =
                     arrayOf("value", "observation_time_stamp", "collector", "geo_coordinates", "rep", "photo_uri", "video_uri", "audio_uri")
@@ -364,7 +362,7 @@ class ObservationUnitPropertyDao {
                 if (attributeName in coreColumns) {
                     "MAX(units.\"$attributeName\") AS \"$attributeName\""
                 } else {
-                    "MAX(CASE WHEN attr.observation_unit_attribute_name = '$attributeName' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$attributeName\""
+                    selectAttributeColumn(attributeName)
                 }
             }
 
@@ -456,7 +454,7 @@ class ObservationUnitPropertyDao {
                 if (attributeName in coreColumns) {
                     "MAX(units.\"$attributeName\") AS \"$attributeName\""
                 } else {
-                    "MAX(CASE WHEN attr.observation_unit_attribute_name = '$attributeName' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$attributeName\""
+                    selectAttributeColumn(attributeName)
                 }
             }
 
@@ -652,10 +650,13 @@ class ObservationUnitPropertyDao {
         }
 
         /** Pivots each attribute into a column of the same name, for queries joining units to vals and attr. */
-        private fun selectAttributeColumns(attributes: List<String>) = attributes.joinToString(", ") { name ->
+        private fun selectAttributeColumns(attributes: List<String>) =
+            attributes.joinToString(", ") { selectAttributeColumn(it) }
+
+        private fun selectAttributeColumn(name: String): String {
             val literal = name.replace("'", "''")
             val alias = name.replace("\"", "\"\"")
-            "MAX(CASE WHEN attr.observation_unit_attribute_name = '$literal' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$alias\""
+            return "MAX(CASE WHEN attr.observation_unit_attribute_name = '$literal' THEN vals.observation_unit_value_name ELSE NULL END) AS \"$alias\""
         }
 
         /** Reorders [rows] by [sortSpec], reading each key from the column of the same name. Keys without a column are skipped. */
