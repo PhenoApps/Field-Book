@@ -156,23 +156,26 @@ class ZplEditorActivity : ThemedActivity() {
 
             val widthStr = SGD.GET("ezpl.print_width", connection)
             val heightStr = SGD.GET("ezpl.label_length", connection)
-            val mediaTypeStr = SGD.GET("ezpl.media_type", connection)
-            val trackingStr = SGD.GET("media.type", connection)
+            val printMethodStr = SGD.GET("ezpl.print_method", connection)
+            val trackingStr = SGD.GET("ezpl.media_type", connection)
             val dpiStr = SGD.GET("head.resolution.in_dpi", connection)
 
             val width = widthStr?.trim()?.toIntOrNull() ?: 609
             val height = heightStr?.trim()?.toIntOrNull() ?: 406
             val dpi = dpiStr?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
+            // settings the printer doesn't report are left up to the printer
             val mediaType = when {
-                mediaTypeStr?.contains("trans", ignoreCase = true) == true -> ZplGenerator.MEDIA_THERMAL_TRANSFER
-                else -> ZplGenerator.MEDIA_THERMAL_DIRECT
+                printMethodStr?.contains("trans", ignoreCase = true) == true -> ZplGenerator.MEDIA_THERMAL_TRANSFER
+                printMethodStr?.contains("direct", ignoreCase = true) == true -> ZplGenerator.MEDIA_THERMAL_DIRECT
+                else -> ZplGenerator.PRINTER_SETTING
             }
 
             val mediaGap = when {
                 trackingStr?.contains("continuous", ignoreCase = true) == true -> ZplGenerator.TRACKING_CONTINUOUS
                 trackingStr?.contains("mark", ignoreCase = true) == true -> ZplGenerator.TRACKING_MARK
-                else -> ZplGenerator.TRACKING_GAP
+                trackingStr?.contains("gap", ignoreCase = true) == true -> ZplGenerator.TRACKING_GAP
+                else -> ZplGenerator.PRINTER_SETTING
             }
 
             LabelSettings(

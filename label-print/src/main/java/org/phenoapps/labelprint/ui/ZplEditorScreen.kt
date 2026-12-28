@@ -156,9 +156,7 @@ fun ZplEditorScreen(
             ZplGenerator.ParsedTemplate(
                 elements = emptyList(),
                 labelWidth = ZplGenerator.WIDTH_3X2,
-                labelHeight = ZplGenerator.HEIGHT_3X2,
-                mediaType = ZplGenerator.MEDIA_THERMAL_DIRECT,
-                mediaGap = ZplGenerator.TRACKING_GAP
+                labelHeight = ZplGenerator.HEIGHT_3X2
             )
         } else {
             ZplGenerator.parseTemplate(initialZpl)
@@ -775,6 +773,20 @@ fun ZplEditorScreen(
     }
 }
 
+/**
+ * Display text for a media type or media tracking setting.
+ */
+@Composable
+private fun mediaSettingLabel(setting: String): String = when (setting) {
+    ZplGenerator.PRINTER_SETTING -> stringResource(R.string.zpl_editor_media_printer_setting)
+    ZplGenerator.MEDIA_THERMAL_DIRECT -> stringResource(R.string.zpl_editor_media_thermal_direct)
+    ZplGenerator.MEDIA_THERMAL_TRANSFER -> stringResource(R.string.zpl_editor_media_thermal_transfer)
+    ZplGenerator.TRACKING_GAP -> stringResource(R.string.zpl_editor_media_gap)
+    ZplGenerator.TRACKING_CONTINUOUS -> stringResource(R.string.zpl_editor_media_continuous)
+    ZplGenerator.TRACKING_MARK -> stringResource(R.string.zpl_editor_media_mark)
+    else -> setting
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LabelSettingsDialog(
@@ -929,11 +941,7 @@ private fun LabelSettingsDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = when (localMediaType) {
-                            ZplGenerator.MEDIA_THERMAL_DIRECT -> stringResource(R.string.zpl_editor_media_thermal_direct)
-                            ZplGenerator.MEDIA_THERMAL_TRANSFER -> stringResource(R.string.zpl_editor_media_thermal_transfer)
-                            else -> localMediaType
-                        },
+                        value = mediaSettingLabel(localMediaType),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.zpl_editor_media_type)) },
@@ -949,11 +957,12 @@ private fun LabelSettingsDialog(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         listOf(
+                            ZplGenerator.PRINTER_SETTING,
                             ZplGenerator.MEDIA_THERMAL_DIRECT,
                             ZplGenerator.MEDIA_THERMAL_TRANSFER
                         ).forEach { value ->
                             DropdownMenuItem(
-                                text = { Text(value) },
+                                text = { Text(mediaSettingLabel(value)) },
                                 onClick = { localMediaType = value; mediaTypeExpanded = false })
                         }
                     }
@@ -965,12 +974,7 @@ private fun LabelSettingsDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = when (localMediaGap) {
-                            ZplGenerator.TRACKING_GAP -> stringResource(R.string.zpl_editor_media_gap)
-                            ZplGenerator.TRACKING_CONTINUOUS -> stringResource(R.string.zpl_editor_media_continuous)
-                            ZplGenerator.TRACKING_MARK -> stringResource(R.string.zpl_editor_media_mark)
-                            else -> localMediaGap
-                        },
+                        value = mediaSettingLabel(localMediaGap),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.zpl_editor_media_tracking)) },
@@ -986,12 +990,13 @@ private fun LabelSettingsDialog(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         listOf(
+                            ZplGenerator.PRINTER_SETTING,
                             ZplGenerator.TRACKING_GAP,
                             ZplGenerator.TRACKING_CONTINUOUS,
                             ZplGenerator.TRACKING_MARK
                         ).forEach { value ->
                             DropdownMenuItem(
-                                text = { Text(value) },
+                                text = { Text(mediaSettingLabel(value)) },
                                 onClick = { localMediaGap = value; mediaGapExpanded = false })
                         }
                     }

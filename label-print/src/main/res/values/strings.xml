@@ -63,6 +63,7 @@
     <string name="zpl_editor_manual_dpi">Manual DPI</string>
     <string name="zpl_editor_dpi_manual">Manual</string>
 
+    <string name="zpl_editor_media_printer_setting">Use printer setting</string>
     <string name="zpl_editor_media_thermal_direct">Direct Thermal</string>
     <string name="zpl_editor_media_thermal_transfer">Thermal Transfer</string>
     <string name="zpl_editor_media_gap">Gap/Notch</string>

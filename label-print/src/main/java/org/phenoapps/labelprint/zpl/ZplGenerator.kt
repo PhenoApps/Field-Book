@@ -15,6 +15,9 @@ object ZplGenerator {
     const val WIDTH_2X1 = 406
     const val HEIGHT_2X1 = 203
 
+    /** Leaves the media type or tracking out of the template, so the printer's own setting applies. */
+    const val PRINTER_SETTING = "Printer Setting"
+
     const val MEDIA_THERMAL_DIRECT = "Direct Thermal"
     const val MEDIA_THERMAL_TRANSFER = "Thermal Transfer"
 
@@ -26,20 +29,21 @@ object ZplGenerator {
         elements: List<LabelDesignElement>,
         labelWidthDots: Int = WIDTH_3X2,
         labelHeightDots: Int = HEIGHT_3X2,
-        mediaType: String = MEDIA_THERMAL_DIRECT,
-        mediaGap: String = TRACKING_GAP
+        mediaType: String = PRINTER_SETTING,
+        mediaGap: String = PRINTER_SETTING
     ): String {
         val lines = mutableListOf<String>()
         lines.add("^XA")
         lines.add("^POI")
-        val mtCode = if (mediaType == MEDIA_THERMAL_TRANSFER) "T" else "D"
-        lines.add("^MT$mtCode")
-        val mnCode = when (mediaGap) {
-            TRACKING_CONTINUOUS -> "Y"
-            TRACKING_MARK -> "M"
-            else -> "N"
+        when (mediaType) {
+            MEDIA_THERMAL_DIRECT -> lines.add("^MTD")
+            MEDIA_THERMAL_TRANSFER -> lines.add("^MTT")
         }
-        lines.add("^MN$mnCode")
+        when (mediaGap) {
+            TRACKING_GAP -> lines.add("^MNY")
+            TRACKING_CONTINUOUS -> lines.add("^MNN")
+            TRACKING_MARK -> lines.add("^MNM")
+        }
         lines.add("^PW$labelWidthDots")
         lines.add("^LL${labelHeightDots.toString().padStart(4, '0')}")
 
@@ -75,16 +79,16 @@ object ZplGenerator {
         val elements: List<LabelDesignElement>,
         val labelWidth: Int,
         val labelHeight: Int,
-        val mediaType: String,
-        val mediaGap: String = TRACKING_GAP
+        val mediaType: String = PRINTER_SETTING,
+        val mediaGap: String = PRINTER_SETTING
     )
 
     fun parseTemplate(zpl: String): ParsedTemplate {
         val elements = mutableListOf<LabelDesignElement>()
         var labelWidth = WIDTH_3X2
         var labelHeight = HEIGHT_3X2
-        var mediaType = MEDIA_THERMAL_DIRECT
-        var mediaGap = TRACKING_GAP
+        var mediaType = PRINTER_SETTING
+        var mediaGap = PRINTER_SETTING
 
         val flat = zpl.replace("\n", "")
 
@@ -103,10 +107,11 @@ object ZplGenerator {
             mediaType = if (mtMatch.groupValues[1] == "T") MEDIA_THERMAL_TRANSFER else MEDIA_THERMAL_DIRECT
         }
 
-        val mnMatch = Regex("""\^MN([NYM])""").find(flat)
+        // N and V are continuous media, Y and W are both gap/notch sensing
+        val mnMatch = Regex("""\^MN([NVYWM])""").find(flat)
         if (mnMatch != null) {
             mediaGap = when (mnMatch.groupValues[1]) {
-                "Y" -> TRACKING_CONTINUOUS
+                "N", "V" -> TRACKING_CONTINUOUS
                 "M" -> TRACKING_MARK
                 else -> TRACKING_GAP
             }
