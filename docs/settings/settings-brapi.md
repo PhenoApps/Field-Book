@@ -94,6 +94,7 @@ This matters for field and trait imports, which need a fresh cache to see new da
 Choose `Always`, `Ask every time`, or `Never`.
 Defaults to `Ask every time`.
 
+<!-- TODO: replace brapi_transmission_settings.png, it's missing the Download Observations setting and shows the old Page Size default of 50. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/brapi/settings/brapi_transmission_settings.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>Transmission Settings</i></figcaption> 

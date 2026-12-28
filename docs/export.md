@@ -38,6 +38,7 @@ The exported file can contain traits that are currently active or all traits tha
 #### Details
 
 The filename is generated based on the current date and the name of the field.
+If several fields share a name, such as a BrAPI field imported at more than one observation level, the level is added to the filename.
 After pressing Save, the Field Book app citation will be displayed and an option to share the exported file with other apps will show.
 Exported files are stored in the `field_export` folder.
 

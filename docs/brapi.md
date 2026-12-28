@@ -17,6 +17,7 @@ The authorized server will be listed in the New Field dialog.
 Field Book will load and display a list of fields (known as `studies` in BrAPI) from the BrAPI server.
 The fields list will take some time to retrieve when first accessed or when the cache is refreshed.
 
+<!-- TODO: replace brapi_field_import_joined.png, its last screen still shows the old Level and Sort tabs. Show a study with several observation levels, with more than one selected. -->
 <figure class="image">
   <img src="_static/images/brapi/brapi_field_import_joined.png" width="1100px" class="screenshot"> 
   <figcaption class="screenshot-caption"><i>The BrAPI field import process</i></figcaption> 
@@ -32,13 +33,22 @@ The number of selected fields is displayed on the <img class="icon" src="_static
 Press this icon to clear your selections.
 If your field was recently created in your database, you may need to reset the cache from the menu in the top toolbar.
 Resetting the cache also clears any filters.
-Press the import button on the bottom of the screen to download the fields to Field Book.
+Press the import button on the bottom of the screen to continue to the final screen.
 
-The final screen shows additional details for each selected field, including the number of entries, number of associated traits, location, and season.
-The tabs at the top can be used to change the observation level and sort order for the selected fields.
+The final screen has a card for each selected field, showing its location, trial, and observation levels (such as `plot` or `plant`).
+Each level shows its number of entries and associated traits.
+Press a level to select or unselect it.
+The `plot` level is selected by default, or the first level if the field has no plots.
+Each selected level is imported as its own field, so several levels of the same field can be imported at once.
+If a field can't be imported, its card shows the reason, and the other fields can still be imported.
 
-Press the Save button at the bottom of the screen to import the fields into Field Book.
+Press the **Import** button at the bottom of the screen to import the selected levels into Field Book.
 The fields and any linked traits will be saved for use in Field Book.
+The sort order can be changed after importing from the [field details](fields.md#field-details) page.
+
+A field stays in the import list until all of its levels have been imported, so the remaining levels can be added later.
+To see fields that are already fully imported, choose **Show Imported Studies** from the menu in the top toolbar of the import list.
+If levels have been added on the server since a field was imported, select the field and press <img class="icon" src="_static/icons/settings/system/refresh.png"> on the final screen to download its details again.
 
 Field Book can also download the observations already collected for the fields on the server.
 The number of observations on the server is shown next to each observation level.
