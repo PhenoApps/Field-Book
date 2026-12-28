@@ -14,6 +14,7 @@ Once enabled, four options are available:
 - <img class="icon" src="_static/icons/settings/brapi/cogs.png"> [**Transmission Settings**](#transmission-settings) to configure how Field Book communicates with BrAPI servers.
 - <img class="icon" src="_static/icons/fields/sync.png"> [**Sync Settings**](#sync-settings) to sync fields automatically and get reminders about unsynced observations.
 
+<!-- TODO: replace brapi_default.png, it's missing the Sync Settings option. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/brapi/settings/brapi_default.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>BrAPI settings screen layout</i></figcaption> 
@@ -54,6 +55,7 @@ See [Sharing an Account](#sharing-an-account) below.
 
 On inactive servers, a **Switch Server** action switches Field Book to use that account.
 
+<!-- TODO: replace brapi_account_list.png, it's missing the Sync Settings option. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/brapi/settings/brapi_account_list.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>Active and Available Server accounts</i></figcaption> 
@@ -68,6 +70,7 @@ The next two cards show how many of the BrAPI calls used by Field Book are suppo
 Each method of a call is its own row, so a server that lets Field Book read observations but not create or update them shows `GET observations` as supported and `POST observations` and `PUT observations` as not supported.
 The remaining cards, under **All Server Calls**, compare every call the server lists, grouped by BrAPI module, with the calls Field Book uses.
 
+<!-- TODO: replace brapi_compatibility.png, it still shows the old Compatibility with Field Book card. Show the Import to Field Book and Upload from Field Book cards, with the Upload card expanded, and the All Server Calls heading. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/brapi/settings/brapi_compatibility.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>BrAPI Compatibility for an account</i></figcaption> 
@@ -109,6 +112,8 @@ Defaults to `Ask every time`.
 Press <img class="icon" src="_static/icons/fields/sync.png"> **Sync Settings** to have Field Book sync a BrAPI field when it is opened, and to be reminded about observations that are not synced.
 Automatic syncs download new observations from the server and then upload new and edited observations, including images.
 They only include fields imported from the active server.
+
+<!-- TODO: add brapi_sync_settings.png, showing the Sync Settings screen with Sync When Opening a Field and Notify on Reconnect turned on. -->
 
 Automatic syncs never make a choice on your behalf.
 If an observation was edited both on the device and on the server, both values are left as they are and the local edit is not uploaded.

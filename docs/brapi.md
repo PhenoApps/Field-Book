@@ -107,7 +107,7 @@ Observations the server does not accept, for example new observations on a serve
 Fields can also be synced automatically, see [Sync Settings](./settings/settings-brapi.md#sync-settings).
 The top card shows a summary of transfers to the BrAPI database including uploaded observations and images.
 
-<!-- TODO: replace joined_brapi_sync_intro.png, its Field Detail screen still shows the old Data card. Show the Insights card in its place. -->
+<!-- TODO: replace joined_brapi_sync_intro.png, its Field Detail screen still shows the old Data card and the old Sync card text. Show the Insights card, and a Sync card with an unsynced observation count. -->
 <figure class="image">
   <img class="screenshot" src="./_static/images/brapi/joined_brapi_sync_intro.png" alt="BrAPI sync main screen" width="700px">
   <figcaption class="screenshot-caption"><i>BrAPI Sync with no observations</i></figcaption>
@@ -158,9 +158,10 @@ Conflicts can be resolved with several different merge options:
 
 Uploading also checks the server for conflicts first, so an edit is not uploaded over a server change that Field Book can detect.
 
+<!-- TODO: replace joined_brapi_sync_conflict.png, it's missing the Needs Review card. Show the sync screen with both kinds of review items, the Resolve Conflicts dialog with Manual selected, and the Re-sync Match Found dialog. -->
 <figure class="image">
   <img class="screenshot" src="./_static/images/brapi/joined_brapi_sync_conflict.png" alt="BrAPI sync main screen" width="1100px">
-  <figcaption class="screenshot-caption"><i>Resolving conflicts during download</i></figcaption>
+  <figcaption class="screenshot-caption"><i>Resolving observations that need review</i></figcaption>
 </figure> 
 
 ### Uploading observations
