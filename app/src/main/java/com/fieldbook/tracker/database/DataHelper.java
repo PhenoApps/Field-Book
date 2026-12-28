@@ -575,6 +575,11 @@ public class DataHelper {
         return ObservationUnitDao.Companion.getBySearchAttribute(studyId, searchValue);
     }
 
+    public Map<Integer, List<kotlin.Pair<String, String>>> getObservationUnitSearchAttributeValues() {
+        open();
+        return ObservationUnitDao.Companion.getSearchAttributeValues();
+    }
+
     public void updateImage(FieldBookImage image) {
 
         open();
