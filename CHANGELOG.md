@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New optional auto advance for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1553)
 - New Insights view in Field Details (https://github.com/PhenoApps/Field-Book/pull/1566)
 - New optional outlier detection for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1563)
 - New optional fuzzy search to help identify entries from malformed barcodes (https://github.com/PhenoApps/Field-Book/pull/1550)
