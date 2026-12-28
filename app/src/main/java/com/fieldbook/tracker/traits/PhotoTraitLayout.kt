@@ -21,6 +21,7 @@ import com.fieldbook.tracker.activities.CameraActivity
 import com.fieldbook.tracker.activities.CollectActivity
 import com.fieldbook.tracker.adapters.ImageAdapter
 import com.fieldbook.tracker.database.internalTimeFormatter
+import com.fieldbook.tracker.objects.RangeObject
 import com.fieldbook.tracker.objects.TraitObject
 import com.fieldbook.tracker.preferences.GeneralKeys
 import com.fieldbook.tracker.provider.GenericFileProvider
@@ -195,12 +196,35 @@ open class PhotoTraitLayout : CameraTrait {
         }
     }
 
+    /**
+     * Where a photo belongs, taken when the shutter is pressed. Saving can finish seconds later,
+     * particularly with RAW, and by then the user may have moved to another entry or trait.
+     */
+    private class PhotoTarget(
+        val studyId: String,
+        val obsUnit: RangeObject,
+        val trait: TraitObject,
+        val location: String
+    )
+
+    private fun photoTarget(trait: TraitObject) = PhotoTarget(
+        studyId = collectActivity.studyId,
+        obsUnit = currentRange,
+        trait = trait,
+        location = try { collectActivity.locationByPreferences ?: "" } catch (_: Exception) { "" }
+    )
+
     // Overridable hook: wires the shutter once CameraX is bound, with or without a live preview.
     protected open fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
 
         setupCaptureButton {
 
-            val file = File(context.cacheDir, TEMPORARY_IMAGE_NAME)
+            val target = photoTarget(currentTrait)
+
+            // one file per capture, so the next shot can't overwrite a photo still waiting to be saved
+            val captureName = "photo_${System.nanoTime()}"
+
+            val file = File(context.cacheDir, "$captureName.jpg")
 
             val outputFileOptions = ImageCapture.OutputFileOptions.Builder(file).build()
 
@@ -208,20 +232,26 @@ open class PhotoTraitLayout : CameraTrait {
 
                 if (controller.getCameraXFacade().isRawCaptureActive) {
 
-                    val rawFile = File(context.cacheDir, TEMPORARY_RAW_NAME).apply { delete() }
+                    val rawFile = File(context.cacheDir, "$captureName.dng")
 
                     val rawOutputFileOptions = ImageCapture.OutputFileOptions.Builder(rawFile).build()
 
                     capture.takePicture(rawOutputFileOptions, outputFileOptions, executorService,
-                        DualCaptureCallback { makeImage(currentTrait) })
+                        DualCaptureCallback {
+                            savePhoto(target, file, rawFile)
+                            file.delete()
+                        })
 
                 } else {
 
                     capture.takePicture(outputFileOptions, executorService,
                         object : ImageCapture.OnImageSavedCallback {
-                            override fun onError(error: ImageCaptureException) {}
+                            override fun onError(error: ImageCaptureException) {
+                                file.delete()
+                            }
                             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                makeImage(currentTrait)
+                                savePhoto(target, file, null)
+                                file.delete()
                             }
                         })
                 }
@@ -490,14 +520,11 @@ open class PhotoTraitLayout : CameraTrait {
         bindCameraForInformation()
     }
 
+    /**
+     * Saves the photo returned by the expanded camera or the system camera. Both run as their own
+     * activity, so the entry can't have changed since the shutter was pressed.
+     */
     open fun makeImage(currentTrait: TraitObject): Boolean {
-
-        val file = File(context.cacheDir, TEMPORARY_IMAGE_NAME)
-
-        if (!file.exists() || file.length() == 0L) {
-            Log.e(TAG, "makeImage: temp file is missing or empty — camera may not have written to the output URI")
-            return false
-        }
 
         // claim the DNG synchronously so a quick next shot can't overwrite it
         val rawFile = File(context.cacheDir, TEMPORARY_RAW_NAME)
@@ -508,20 +535,36 @@ open class PhotoTraitLayout : CameraTrait {
             null
         }
 
+        return savePhoto(photoTarget(currentTrait), File(context.cacheDir, TEMPORARY_IMAGE_NAME), claimedRaw)
+    }
+
+    /**
+     * Saves [file] as a photo for [target], with [rawFile] (if it was written) next to it.
+     */
+    private fun savePhoto(target: PhotoTarget, file: File, rawFile: File?): Boolean {
+
+        if (!file.exists() || file.length() == 0L) {
+            Log.e(TAG, "savePhoto: image file is missing or empty — camera may not have written to the output URI")
+            rawFile?.delete()
+            return false
+        }
+
         val uri = file.inputStream().use { stream ->
 
             val data = stream.readBytes()
 
             saveJpegToStorage(
                 data,
-                currentRange,
-                currentTrait,
+                target.obsUnit,
+                target.trait,
                 FileUtil.sanitizeFileName(OffsetDateTime.now().format(internalTimeFormatter)),
-                SaveState.SINGLE_SHOT
+                SaveState.SINGLE_SHOT,
+                studyId = target.studyId,
+                location = target.location
             )
         }
 
-        claimedRaw?.let { saveCompanionRaw(uri, currentTrait, it) }
+        rawFile?.takeIf { it.exists() && it.length() > 0L }?.let { saveCompanionRaw(uri, target.trait, it) }
 
         return true
     }
