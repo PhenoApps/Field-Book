@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Arraste para mover item.</string>
     <string name="dialog_field_sort_no_attributes_found">Não foram encontrados atributos.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Todos os atributos têm sido usados.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Exclui todas as entradas de organização.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Inverte a ordem de organização.</string>
     <string name="dialog_field_sort_add_content_description">Abre uma caixa de diálogo para adicionar um novo atributo para ser organizado.</string>
     <!-- Modify -->

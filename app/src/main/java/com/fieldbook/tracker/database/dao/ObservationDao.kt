@@ -42,9 +42,47 @@ class ObservationDao {
         val rep: String
     )
 
+    /**
+     * Reference values for outlier detection.
+     *
+     * [values] holds every numeric rep, while [plotCount] is the number of distinct plots they came
+     * from. Reps of one plot tend to be similar, so plots, not values, measure how much data there is.
+     */
+    data class NumericReference(val values: List<Double>, val plotCount: Int)
+
     companion object {
 
         const val TAG = "ObservationDao"
+
+        /**
+         * For each observation unit in the study, the ids of the given traits that have a non-null value.
+         * Units with none of the traits collected are absent from the map.
+         * Used to skip collected entries without building the full export table.
+         */
+        fun getCollectedTraitIdsByUnit(studyId: Int, traitIds: List<String>): Map<Int, Set<String>> = withDatabase { db ->
+
+            val ids = traitIds.mapNotNull { it.toIntOrNull() }.distinct()
+
+            if (ids.isEmpty()) return@withDatabase emptyMap()
+
+            val query = """
+                SELECT units.${ObservationUnit.PK}, obs.${ObservationVariable.FK}
+                FROM ${Observation.tableName} AS obs
+                JOIN ${ObservationUnit.tableName} AS units ON units.observation_unit_db_id = obs.${ObservationUnit.FK}
+                WHERE obs.${Study.FK} = $studyId AND units.${Study.FK} = $studyId
+                    AND obs.value IS NOT NULL
+                    AND obs.${ObservationVariable.FK} IN (${ids.joinToString(",")})
+            """.trimIndent()
+
+            db.rawQuery(query, null).use { cursor ->
+                val collected = HashMap<Int, MutableSet<String>>()
+                while (cursor.moveToNext()) {
+                    collected.getOrPut(cursor.getInt(0)) { HashSet() }.add(cursor.getInt(1).toString())
+                }
+                collected
+            }
+
+        } ?: emptyMap()
 
         /**
          * Returns null when no observation carries [id].
@@ -158,6 +196,38 @@ class ObservationDao {
             }
 
             } ?: emptyArray()
+
+        /**
+         * Numeric values of a trait in a study, used as the reference for outlier detection.
+         * Every rep of [excludeObsUnit] is left out so the value being checked can't skew it, and
+         * values that aren't plain numbers (NA, math expressions) are dropped.
+         * A plot only counts toward [NumericReference.plotCount] if at least one of its values is kept.
+         */
+        fun getNumericValuesForTrait(studyId: String, traitDbId: String, excludeObsUnit: String): NumericReference = withDatabase { db ->
+
+            val query = """
+                SELECT observation_unit_id, value
+                FROM observations
+                WHERE study_id = ? AND observation_variable_db_id = ? AND observation_unit_id != ?
+            """.trimIndent()
+
+            db.rawQuery(query, arrayOf(studyId, traitDbId, excludeObsUnit)).use { cursor ->
+
+                val plots = HashSet<String>()
+
+                val values = buildList {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(1)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
+                            add(it)
+                            plots.add(cursor.getString(0) ?: "")
+                        }
+                    }
+                }
+
+                NumericReference(values, plots.size)
+            }
+
+        } ?: NumericReference(emptyList(), 0)
 
 //        fun getAllFromAYear(startDate: String, endDate: String): Array<ObservationModel> = withDatabase { db ->
 //

@@ -27,7 +27,9 @@ public class ThemePreferencesFragment extends PreferenceFragmentCompat implement
 
         setPreferencesFromResource(R.xml.preferences_theme, rootKey);
 
-        ((PreferencesActivity) this.getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_theme_title));
+        if (getActivity() != null && ((PreferencesActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferencesActivity) getActivity()).getSupportActionBar().setTitle(getString(R.string.preferences_appearance_theme_title));
+        }
 
         Preference restoreTheme = findPreference("RESTORE_DEFAULT_THEME");
 

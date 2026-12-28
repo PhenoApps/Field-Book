@@ -1,7 +1,7 @@
 package com.fieldbook.tracker.database.dao
 
 import android.content.ContentValues
-import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.core.content.contentValuesOf
@@ -17,6 +17,8 @@ import com.fieldbook.tracker.database.ObservationChangeTracker
 import com.fieldbook.tracker.database.getTime
 import com.fieldbook.tracker.database.models.StudyModel
 import com.fieldbook.tracker.database.query
+import com.fieldbook.tracker.database.sqlIdentifier
+import com.fieldbook.tracker.database.sqlLiteral
 import com.fieldbook.tracker.database.toFirst
 import com.fieldbook.tracker.database.withDatabase
 import com.fieldbook.tracker.objects.FieldObject
@@ -122,7 +124,7 @@ class StudyDao {
             //create a select statement based on the saved plot attribute names
             val select = headers.map { col ->
 
-                "MAX(CASE WHEN attr.observation_unit_attribute_name = ${DatabaseUtils.sqlEscapeString(col)} THEN vals.observation_unit_value_name ELSE NULL END) AS \"${col.replace("\"", "\"\"")}\""
+                "MAX(CASE WHEN attr.observation_unit_attribute_name = ${col.sqlLiteral()} THEN vals.observation_unit_value_name ELSE NULL END) AS ${col.sqlIdentifier()}"
 
             }
 
@@ -148,6 +150,16 @@ class StudyDao {
             Log.d(TAG, query)
 
             db.execSQL(query)
+
+            createObservationUnitPropertyIndex(db)
+        }
+
+        /**
+         * CREATE TABLE AS doesn't carry over keys, without this every lookup by id
+         * (e.g. getRangeFromId while navigating/searching plots) scans the whole table.
+         */
+        fun createObservationUnitPropertyIndex(db: SQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS ${sObservationUnitPropertyViewName}_id ON $sObservationUnitPropertyViewName(id)")
         }
 
         fun deleteField(studyId: Int) = withDatabase { db ->

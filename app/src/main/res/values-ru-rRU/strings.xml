@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Перетащите, чтобы изменить порядок.</string>
     <string name="dialog_field_sort_no_attributes_found">Атрибуты не найдены.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Все атрибуты уже использованы.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Удалить все критерии сортировки.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Инвертировать порядок сортировки.</string>
     <string name="dialog_field_sort_add_content_description">Открыть диалог добавления атрибута для сортировки.</string>
     <!-- Modify -->
