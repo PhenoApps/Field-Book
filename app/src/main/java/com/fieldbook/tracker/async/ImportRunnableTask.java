@@ -126,19 +126,22 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
             controller.getDatabase().beginTransaction();
 
-            studyId = controller.getDatabase().createField(f, nonEmptyColumns, false);
+            int line = 0;
 
-            if (studyId == -1) {
-                fieldNameExists = true;
-                throw new RuntimeException();
-            }
+            // every path must end the transaction, an open one holds the shared connection
+            // and blocks every other thread's queries
+            try {
 
-            //start iterating over all the rows of the csv file only if we found the u/p/s indices
-            if (uniqueIndex > -1) {
+                studyId = controller.getDatabase().createField(f, nonEmptyColumns, false);
 
-                int line = 0;
+                if (studyId == -1) {
+                    fieldNameExists = true;
+                    throw new RuntimeException();
+                }
 
-                try {
+                //start iterating over all the rows of the csv file only if we found the u/p/s indices
+                if (uniqueIndex > -1) {
+
                     while (true) {
                         data = mFieldFile.readNext();
                         if (data == null)
@@ -167,38 +170,29 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
                         line++;
                     }
-
-                    controller.getDatabase().setTransactionSuccessfull();
-
-                } catch (Exception e) {
-
-                    lineFail = line;
-
-                    e.printStackTrace();
-
-                    throw e;
-
-                } finally {
-
-                    controller.getDatabase().endTransaction();
-
                 }
+
+                controller.getDatabase().setTransactionSuccessfull();
+
+            } catch (Exception e) {
+
+                lineFail = line;
+
+                throw e;
+
+            } finally {
+
+                controller.getDatabase().endTransaction();
+
             }
 
-
             mFieldFile.close();
-
-            controller.getDatabase().close();
-            controller.getDatabase().open();
 
             controller.getDatabase().updateImportDate(studyId);
 
         } catch (Exception e) {
             e.printStackTrace();
             fail = true;
-
-            controller.getDatabase().close();
-            controller.getDatabase().open();
         }
 
 

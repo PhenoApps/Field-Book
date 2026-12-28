@@ -8,10 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New setting to capture device logs for debugging (https://github.com/PhenoApps/Field-Book/pull/1546)
+- Categories in categorical traits can now be reordered (https://github.com/PhenoApps/Field-Book/pull/1567)
+- Icons for BrAPI-imported traits now include a server badge (https://github.com/PhenoApps/Field-Book/pull/1551)
+- Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
 
 ### Changed
+- Field treatment factors now imported via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1554)
+- Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
 
 ### Fixed
+- GoPro bug fixes and optimizations (https://github.com/PhenoApps/Field-Book/pull/1568)
+
+## [v7.3.6] - 2026-12-28
+
+### Added
+- Canopy cover trait now allows for repeated measures (https://github.com/PhenoApps/Field-Book/pull/1585)
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1584)
+
+## [v7.3.5] - 2026-11-24
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1583)
+
+## [v7.3.4] - 2026-11-17
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1577)
+
+## [v7.3.3] - 2026-11-10
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1559)
+- Features requiring FFmpegKit no longer crash on 32-bit devices (https://github.com/PhenoApps/Field-Book/pull/1535)
 
 ## [v7.3.2] - 2026-10-06
 
@@ -1008,3 +1039,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [v7.3.0]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.0
 [v7.3.1]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.1
 [v7.3.2]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.2
+[v7.3.3]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.3
+[v7.3.4]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.4
+[v7.3.5]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.5
+[v7.3.6]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.6

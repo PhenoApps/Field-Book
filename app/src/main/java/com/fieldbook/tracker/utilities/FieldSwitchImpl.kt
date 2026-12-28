@@ -34,7 +34,8 @@ class FieldSwitchImpl @Inject constructor(@ActivityContext private val context: 
         if (!::database.isInitialized) {
             database = DataHelper(context)
         }
-        val f = database.getFieldObject(studyId)
+        // trait details hold every observation value in the field and are unused here
+        val f = database.getFieldObject(studyId, false)
         switchField(f)
     }
 

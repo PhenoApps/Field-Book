@@ -37,13 +37,14 @@ class ObservationUnitPropertyDao {
 
         fun getAllRangeId(context: Context, studyId: Int): Array<Int> {
 
+            getSortedIdsFromPropertyTable(context, studyId)?.let { return it }
+
             getSortedObservationUnitData(context, studyId)?.use { cursor ->
+                // the unit id is always second to last, looking it up by name finds a sort attribute named "id" first
+                val idIndex = cursor.columnCount - 2
                 val ids = mutableListOf<Int>()
                 while (cursor.moveToNext()) {
-                    val idIndex = cursor.getColumnIndex("id")
-                    if (idIndex != -1) {
-                        ids.add(cursor.getInt(idIndex))
-                    }
+                    ids.add(cursor.getInt(idIndex))
                 }
                 return ids.toTypedArray()
             }
@@ -51,12 +52,99 @@ class ObservationUnitPropertyDao {
             return emptyArray()
         }
 
+        /**
+         * Sorts the ids using the ObservationUnitProperty table switchField already built for the
+         * current field, instead of re-pivoting every plot x attribute value (which ANRs on large fields).
+         * Returns null when the table doesn't match the study so the caller can use the full query.
+         */
+        private fun getSortedIdsFromPropertyTable(context: Context, studyId: Int): Array<Int>? = withDatabase { db ->
+
+            try {
+
+                val tableColumns = getPropertyTableColumns(db)
+
+                // an attribute named "id" shadows the unit id column, CREATE TABLE AS renames ours to id:N
+                if (tableColumns.isEmpty() || tableColumns.any { it.startsWith("id:", ignoreCase = true) }) {
+                    return@withDatabase null
+                }
+
+                val sortSpec = getSortSpec(context, db, studyId.toString())
+
+                // e.g. a sort column added after the table was built, checked here since SQLite
+                // reads an unknown double quoted column as a string instead of failing
+                if (sortSpec.columns.any { it !in tableColumns }) return@withDatabase null
+
+                val unitCount = db.rawQuery(
+                    "SELECT COUNT(*) FROM ${ObservationUnit.tableName} WHERE ${Study.FK} = ?",
+                    arrayOf(studyId.toString())
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
+
+                val select = (listOf("id") + sortSpec.columns)
+                    .joinToString(", ") { "\"${it.replace("\"", "\"\"")}\"" }
+
+                val ids = mutableListOf<Int>()
+                val sortValues = mutableListOf<Array<String?>>()
+
+                db.rawQuery(
+                    """
+                        SELECT $select FROM $sObservationUnitPropertyViewName
+                        WHERE id IN (SELECT ${ObservationUnit.PK} FROM ${ObservationUnit.tableName} WHERE ${Study.FK} = ?)
+                        ORDER BY id
+                    """.trimIndent(),
+                    arrayOf(studyId.toString())
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        ids.add(cursor.getInt(0))
+                        sortValues.add(Array(sortSpec.keys.size) { cursor.getStringOrNull(it + 1) })
+                    }
+                }
+
+                // table is for another field or is missing units, use the full query
+                if (ids.isEmpty() || ids.size != unitCount) return@withDatabase null
+
+                FieldSorter.order(ids.size, sortSpec.keys) { row, key -> sortValues[row][key] }
+                    .map { ids[it] }
+                    .toTypedArray()
+
+            } catch (e: Exception) {
+
+                Log.w("ObsUnitPropertyDao", "Falling back to full range id query", e)
+
+                null
+            }
+        }
+
+        /** The column names of the ObservationUnitProperty table in order, empty if it hasn't been built. */
+        private fun getPropertyTableColumns(db: SQLiteDatabase): List<String> =
+            db.rawQuery("PRAGMA table_info($sObservationUnitPropertyViewName)", null).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val names = mutableListOf<String>()
+                while (cursor.moveToNext()) {
+                    names.add(cursor.getString(nameIndex))
+                }
+                names
+            }
+
+        /**
+         * Returns the quoted name of the column holding the internal unit id.
+         * An imported attribute named "id" takes that name and CREATE TABLE AS renames ours to id:N, so it
+         * is found by position: StudyDao.switchField always selects it second to last, before geo_coordinates.
+         */
+        private fun getUnitIdColumn(db: SQLiteDatabase): String {
+
+            val columns = getPropertyTableColumns(db)
+
+            val name = columns.getOrNull(columns.size - 2) ?: "id"
+
+            return "\"${name.replace("\"", "\"\"")}\""
+        }
+
         fun getRangeFromId(firstName: String, secondName: String, uniqueName: String, id: Int): RangeObject = withDatabase { db ->
 
             RangeObject().apply {
 
                 val model = db.query(sObservationUnitPropertyViewName,
-                    where = "id = ?",
+                    where = "${getUnitIdColumn(db)} = ?",
                     whereArgs = arrayOf(id.toString())).toFirst()
 
                 primaryId = model[firstName].toString()
@@ -71,6 +159,27 @@ class ObservationUnitPropertyDao {
             secondaryId = ""
             uniqueId = ""
         }
+
+        /**
+         * Returns the ids of the current field's units whose unique id column equals the value.
+         * Lets plot search resolve a unique id with one query instead of loading every plot's range.
+         */
+        fun getIdsByUniqueValue(uniqueName: String, value: String): Set<Int> = withDatabase { db ->
+
+            val column = "\"${uniqueName.replace("\"", "\"\"")}\""
+
+            db.rawQuery(
+                "SELECT ${getUnitIdColumn(db)} FROM $sObservationUnitPropertyViewName WHERE $column = ?",
+                arrayOf(value)
+            ).use { cursor ->
+                val ids = mutableSetOf<Int>()
+                while (cursor.moveToNext()) {
+                    ids.add(cursor.getInt(0))
+                }
+                ids
+            }
+
+        } ?: emptySet()
 
         /**
          * Returns all string values for a given column in the observation unit property table.

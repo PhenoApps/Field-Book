@@ -163,7 +163,8 @@ open class PhotoTraitLayout : CameraTrait {
         }
     }
 
-    private fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
+    // Overridable hook: wires the shutter once CameraX is bound, with or without a live preview.
+    protected open fun setupCaptureUi(executorService: ExecutorService?, capture: ImageCapture) {
 
         setupCaptureButton {
 
@@ -245,10 +246,37 @@ open class PhotoTraitLayout : CameraTrait {
         return resolution
     }
 
+    // whether the crop region overlay should be drawn on the inline preview
+    protected open fun isCropOverlayEnabled() = true
+
+    protected open fun updateCropRegion() {
+        val pv = previewHolder?.previewView ?: getPreviewViewHolder()?.previewView
+        if (pv != null) {
+            controller.getCameraXFacade().updateCropRegion(
+                pv,
+                currentTrait.id,
+                showCropRegion = isCropOverlayEnabled()
+            )
+        } else if (isPreviewable()) {
+            awaitPreviewHolder {
+                val view = previewHolder?.previewView ?: getPreviewViewHolder()?.previewView
+                if (view != null) {
+                    controller.getCameraXFacade().updateCropRegion(
+                        view,
+                        currentTrait.id,
+                        showCropRegion = isCropOverlayEnabled()
+                    )
+                }
+            }
+        }
+    }
+
     override fun loadLayout() {
         super.loadLayout()
         if (!isCameraActive) {
             setup()
+        } else {
+            updateCropRegion()
         }
     }
 
@@ -411,6 +439,8 @@ open class PhotoTraitLayout : CameraTrait {
         super.onRefresh()
         if (!isCameraActive) {
             setup()
+        } else {
+            updateCropRegion()
         }
     }
 
