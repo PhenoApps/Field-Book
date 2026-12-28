@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New optional fuzzy search to help identify entries from malformed barcodes (https://github.com/PhenoApps/Field-Book/pull/1550)
 - New setting to capture device logs for debugging (https://github.com/PhenoApps/Field-Book/pull/1546)
 - Categories in categorical traits can now be reordered (https://github.com/PhenoApps/Field-Book/pull/1567)
 - Icons for BrAPI-imported traits now include a server badge (https://github.com/PhenoApps/Field-Book/pull/1551)
