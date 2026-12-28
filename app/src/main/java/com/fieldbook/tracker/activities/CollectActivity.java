@@ -1805,6 +1805,56 @@ public class CollectActivity extends ThemedActivity
     }
 
     /**
+     * Saves a value to a specific entry, trait and rep that may no longer be on screen, s.a. a device
+     * reading that finished after the user moved on. Use {@link #updateObservation} for the entry on
+     * screen, this doesn't touch the input view.
+     *
+     * @param person   the collector at the time the value was taken
+     * @param location the location at the time the value was taken, may be null
+     * @return whether the value was confirmed to be in the database
+     */
+    public boolean saveObservationForEntry(String studyId, String obsUnit, String traitDbId, String rep,
+                                           String value, String person, @Nullable String location) {
+
+        ObservationModel existing = null;
+        for (ObservationModel m : database.getRepeatedValues(studyId, obsUnit, traitDbId)) {
+            if (rep.equals(m.getRep())) {
+                existing = m;
+                break;
+            }
+        }
+
+        long observationId;
+
+        if (existing == null) {
+
+            observationId = database.insertObservation(obsUnit, traitDbId, value, person, location,
+                    "", studyId, null, null, null, rep);
+
+        } else {
+
+            existing.setCollector(person);
+            existing.setGeo_coordinates(location);
+            existing.setObservation_time_stamp(OffsetDateTime.now()
+                    .format(DateTimeFormatter.ofPattern(DataHelper.TIME_FORMAT_PATTERN)));
+            existing.setValue(value);
+
+            int updated = database.updateObservationModels(database.getDb(), Collections.singletonList(existing));
+
+            observationId = updated > 0 ? existing.getInternal_id_observation() : -1;
+        }
+
+        boolean isSaved = database.isObservationSaved(observationId, value);
+
+        //another trait of the entry on screen may just have been collected
+        if (isSaved && studyId.equals(getStudyId()) && obsUnit.equals(getObservationUnit())) {
+            traitBox.updateTraitsStatusBar();
+        }
+
+        return isSaved;
+    }
+
+    /**
      * Called when a value could not be written to the database.
      * <p>
      * The collector is told at the plot where it happened rather than discovering the loss when the

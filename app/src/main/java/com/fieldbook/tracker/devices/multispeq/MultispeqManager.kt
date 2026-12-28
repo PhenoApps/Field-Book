@@ -1,8 +1,11 @@
 package com.fieldbook.tracker.devices.multispeq
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,25 +25,37 @@ import java.util.UUID
  *
  * Both results are combined into a single [MultispeqListener.onDeviceInfo] callback.
  * All other responses go to [MultispeqListener.onMeasurementResult].
+ *
+ * Must be used from the main thread, where every callback is also delivered. The I/O threads only
+ * hand their events over, tagged with the session they belong to, so nothing is delivered from a
+ * connection that has since been closed or replaced.
  */
+@SuppressLint("MissingPermission") // the trait layout asks for the permission before connecting
 class MultispeqManager(private val listener: MultispeqListener) {
 
     companion object {
         private const val TAG = "MultispeqManager"
         private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val CHECKSUM_LENGTH = 8
+        private const val BATTERY_PREFIX = "battery"
+        private const val DEVICE_INFO_TIMEOUT_MS = 10_000L
     }
 
-    private enum class PendingInfo { NONE, BATTERY, DEVICE_INFO, SLEEP }
+    private enum class PendingInfo { NONE, BATTERY, DEVICE_INFO }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var connectThread: ConnectThread? = null
     private var connectedThread: ConnectedThread? = null
 
-    /** Tracks which device-info response we are waiting for. Read/written on the I/O thread
-     *  and set on the main thread, so marked @Volatile. */
-    @Volatile private var pendingInfo = PendingInfo.NONE
+    /** Changes on every connect and disconnect, events from an older session are dropped. */
+    private var session = 0
+
+    /** Which device-info response we are waiting for. */
+    private var pendingInfo = PendingInfo.NONE
+
     /** Battery level captured during Phase 1, held until Phase 2 completes. */
-    @Volatile private var pendingBattery = -1
+    private var pendingBattery = -1
 
     /** Returns bonded Bluetooth devices whose names suggest a MultispeQ device. */
     fun getMultispeqDevices(): List<BluetoothDevice> {
@@ -55,17 +70,24 @@ class MultispeqManager(private val listener: MultispeqListener) {
     /** Begins connecting to the given device. Result delivered via [MultispeqListener]. */
     fun connect(device: BluetoothDevice) {
         disconnect()
-        connectThread = ConnectThread(device).apply { start() }
+        connectThread = ConnectThread(device, session).apply { start() }
     }
 
     /**
-     * Kicks off the two-phase device-info handshake (battery then "1").
-     * Must be called from the main thread after [MultispeqListener.onConnected].
+     * Kicks off the two-phase device-info handshake (battery then "1") after
+     * [MultispeqListener.onConnected]. Don't send a measurement before
+     * [MultispeqListener.onDeviceInfo], the replies are told apart by the order they arrive in.
      */
     fun requestDeviceInfo() {
+        val device = connectedThread?.device ?: return
         pendingBattery = -1
         pendingInfo = PendingInfo.BATTERY
         sendCommand("battery")
+
+        //firmware that never answers must not keep the user from measuring
+        postToSession(session, DEVICE_INFO_TIMEOUT_MS) {
+            if (pendingInfo != PendingInfo.NONE) finishDeviceInfo(device.address, "")
+        }
     }
 
     /**
@@ -82,18 +104,14 @@ class MultispeqManager(private val listener: MultispeqListener) {
             ?: listener.onError("Not connected to a device")
     }
 
-    /**
-     * Sends the "sleep" command to power off the device.
-     * Any final response from the device before it disconnects is suppressed
-     * so it does not overwrite the last saved observation.
-     */
+    /** Sends the "sleep" command to power off the device, which also ends the connection. */
     fun sendSleep() {
-        pendingInfo = PendingInfo.SLEEP
         sendCommand("sleep")
     }
 
-    /** Closes the current connection and stops all threads. */
+    /** Closes the current connection and stops all threads. No callbacks follow. */
     fun disconnect() {
+        session++
         pendingInfo = PendingInfo.NONE
         connectedThread?.cancel()
         connectedThread = null
@@ -101,27 +119,96 @@ class MultispeqManager(private val listener: MultispeqListener) {
         connectThread = null
     }
 
+    /** Runs [event] on the main thread, unless [eventSession] has ended by then. */
+    private fun postToSession(eventSession: Int, delayMs: Long = 0L, event: () -> Unit) {
+        mainHandler.postDelayed({ if (eventSession == session) event() }, delayMs)
+    }
+
+    /** The device closed the connection, or it was never made. */
+    private fun onConnectionEnded() {
+        disconnect()
+        listener.onDisconnected()
+    }
+
+    // -------------------------------------------------------------------------
+    // Responses
+    // -------------------------------------------------------------------------
+
+    private fun onResponse(raw: String, device: BluetoothDevice) {
+        when (pendingInfo) {
+
+            PendingInfo.BATTERY -> {
+                // Response: "battery:75XXXXXXXX" — strip checksum, then remove prefix
+                pendingBattery = stripChecksum(raw).removePrefix("$BATTERY_PREFIX:").trim().toIntOrNull() ?: -1
+                // Phase 2: request device id + firmware
+                pendingInfo = PendingInfo.DEVICE_INFO
+                sendCommand("1")
+            }
+
+            PendingInfo.DEVICE_INFO -> {
+                var deviceId = device.address
+                var firmware = ""
+
+                // Try with checksum stripped, then full string (firmware-version compat)
+                for (candidate in listOf(stripChecksum(raw), raw)) {
+                    try {
+                        val obj = JSONObject(candidate)
+                        deviceId = obj.optString("device_id", device.address).ifBlank { device.address }
+                        firmware = obj.optString("device_firmware", "")
+                        break
+                    } catch (_: Exception) { /* try next */ }
+                }
+
+                finishDeviceInfo(deviceId, firmware)
+            }
+
+            PendingInfo.NONE -> {
+                // a battery reply that came in after the handshake timed out
+                if (raw.startsWith(BATTERY_PREFIX)) return
+                listener.onMeasurementResult(stripChecksum(raw))
+            }
+        }
+    }
+
+    private fun finishDeviceInfo(deviceId: String, firmware: String) {
+        pendingInfo = PendingInfo.NONE
+        listener.onDeviceInfo(deviceId, firmware, pendingBattery)
+    }
+
+    /** Every response ends in an 8-character checksum. */
+    private fun stripChecksum(raw: String): String =
+        if (raw.length > CHECKSUM_LENGTH) raw.dropLast(CHECKSUM_LENGTH) else raw
+
     // -------------------------------------------------------------------------
     // ConnectThread
     // -------------------------------------------------------------------------
 
-    private inner class ConnectThread(private val device: BluetoothDevice) : Thread() {
+    private inner class ConnectThread(
+        private val device: BluetoothDevice,
+        private val threadSession: Int
+    ) : Thread() {
 
-        // Socket is created lazily in run() so we can swap to a fallback if needed
+        // The socket being connected, kept so cancel() can abort the attempt
         @Volatile private var activeSocket: BluetoothSocket? = null
+        @Volatile private var isCancelled = false
 
         override fun run() {
             try { BluetoothAdapter.getDefaultAdapter()?.cancelDiscovery() } catch (_: Exception) {}
 
-            val sock = tryConnect() ?: run {
-                listener.onError("Failed to connect to device")
-                listener.onDisconnected()
-                return
-            }
+            val sock = tryConnect()
 
-            activeSocket = sock
-            connectedThread = ConnectedThread(sock, device).apply { start() }
-            listener.onConnected(device)
+            mainHandler.post {
+                if (threadSession != session) {
+                    sock?.let { close(it) }
+                } else if (sock == null) {
+                    listener.onError("Failed to connect to device")
+                    onConnectionEnded()
+                } else {
+                    connectThread = null
+                    connectedThread = ConnectedThread(sock, device, threadSession).apply { start() }
+                    listener.onConnected(device)
+                }
+            }
         }
 
         /**
@@ -130,41 +217,36 @@ class MultispeqManager(private val listener: MultispeqListener) {
          * the common Android "read failed, socket might closed or timeout, read ret: -1"
          * error that occurs after an unexpected disconnect (e.g. screen-off).
          */
-        private fun tryConnect(): BluetoothSocket? {
-            // Primary: SDP-based socket
-            val primary = try {
+        @SuppressLint("DiscouragedPrivateApi")
+        private fun tryConnect(): BluetoothSocket? =
+            open("primary") {
                 device.createRfcommSocketToServiceRecord(SPP_UUID)
-            } catch (e: Exception) {
-                Log.e(TAG, "createRfcommSocketToServiceRecord failed", e); null
-            }
-            if (primary != null) {
-                try {
-                    primary.connect()
-                    return primary
-                } catch (e: IOException) {
-                    Log.w(TAG, "primary connect failed, trying fallback: ${e.message}")
-                    try { primary.close() } catch (_: Exception) {}
-                }
-            }
-
-            // Fallback: direct channel-1 socket via reflection
-            return try {
-                @Suppress("DiscouragedPrivateApi")
-                val fallback = device.javaClass
+            } ?: open("fallback") {
+                device.javaClass
                     .getMethod("createRfcommSocket", Int::class.java)
                     .invoke(device, 1) as BluetoothSocket
-                fallback.connect()
-                fallback
+            }
+
+        private fun open(name: String, create: () -> BluetoothSocket): BluetoothSocket? {
+            if (isCancelled) return null
+            var sock: BluetoothSocket? = null
+            return try {
+                sock = create()
+                activeSocket = sock
+                // cancel() may have run before it could see this socket
+                if (isCancelled) throw IOException("cancelled")
+                sock.connect()
+                sock
             } catch (e: Exception) {
-                Log.e(TAG, "fallback connect failed", e)
+                Log.w(TAG, "$name connect failed: ${e.message}")
+                sock?.let { close(it) }
                 null
             }
         }
 
         fun cancel() {
-            try { activeSocket?.close() } catch (e: IOException) {
-                Log.e(TAG, "cancel: socket close failed", e)
-            }
+            isCancelled = true
+            activeSocket?.let { close(it) }
         }
     }
 
@@ -174,7 +256,8 @@ class MultispeqManager(private val listener: MultispeqListener) {
 
     private inner class ConnectedThread(
         private val socket: BluetoothSocket,
-        private val device: BluetoothDevice
+        val device: BluetoothDevice,
+        private val threadSession: Int
     ) : Thread() {
 
         private val inputStream: InputStream? = try {
@@ -197,65 +280,18 @@ class MultispeqManager(private val listener: MultispeqListener) {
                     if (ch == '\n') {
                         val raw = buffer.toString().trimEnd('\r')
                         buffer.clear()
-                        if (raw.isNotBlank()) deliverResult(raw)
+                        if (raw.isNotBlank()) postToSession(threadSession) { onResponse(raw, device) }
                     } else {
                         buffer.append(ch)
                     }
                 } catch (e: Exception) {
-                    if ("socket closed" in (e.message ?: "")) break
-                    Log.e(TAG, "read error", e)
+                    // also how a read ends when the socket is closed from this side
+                    Log.w(TAG, "read ended: ${e.message}")
                     break
                 }
             }
 
-            listener.onDisconnected()
-        }
-
-        private fun deliverResult(raw: String) {
-            when (pendingInfo) {
-
-                PendingInfo.BATTERY -> {
-                    // Response: "battery:75XXXXXXXX" — strip checksum, then remove prefix
-                    val stripped = if (raw.length > CHECKSUM_LENGTH) raw.dropLast(CHECKSUM_LENGTH) else raw
-                    pendingBattery = stripped.removePrefix("battery:").trim().toIntOrNull() ?: -1
-                    // Phase 2: request device id + firmware
-                    pendingInfo = PendingInfo.DEVICE_INFO
-                    write("1\r\n")
-                }
-
-                PendingInfo.DEVICE_INFO -> {
-                    pendingInfo = PendingInfo.NONE
-                    var deviceId = device.address
-                    var firmware = ""
-
-                    // Try with checksum stripped, then full string (firmware-version compat)
-                    val candidates = buildList {
-                        if (raw.length > CHECKSUM_LENGTH) add(raw.dropLast(CHECKSUM_LENGTH))
-                        add(raw)
-                    }
-                    for (candidate in candidates) {
-                        try {
-                            val obj = JSONObject(candidate)
-                            deviceId = obj.optString("device_id", device.address).ifBlank { device.address }
-                            firmware = obj.optString("device_firmware", "")
-                            break
-                        } catch (_: Exception) { /* try next */ }
-                    }
-
-                    listener.onDeviceInfo(deviceId, firmware, pendingBattery)
-                }
-
-                PendingInfo.SLEEP -> {
-                    // Device is powering off; ignore any final acknowledgement response
-                    pendingInfo = PendingInfo.NONE
-                }
-
-                PendingInfo.NONE -> {
-                    // Normal measurement response: strip 8-char checksum
-                    val json = if (raw.length > CHECKSUM_LENGTH) raw.dropLast(CHECKSUM_LENGTH) else raw
-                    listener.onMeasurementResult(json)
-                }
-            }
+            postToSession(threadSession) { onConnectionEnded() }
         }
 
         fun write(data: String) {
@@ -268,13 +304,14 @@ class MultispeqManager(private val listener: MultispeqListener) {
             }
         }
 
-        fun cancel() {
-            try {
-                inputStream?.close()
-                socket.close()
-            } catch (e: IOException) {
-                Log.e(TAG, "cancel: socket close failed", e)
-            }
+        fun cancel() = close(socket)
+    }
+
+    private fun close(socket: BluetoothSocket) {
+        try {
+            socket.close()
+        } catch (e: IOException) {
+            Log.e(TAG, "socket close failed", e)
         }
     }
 }

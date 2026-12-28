@@ -14,7 +14,7 @@ import kotlin.math.pow
  * Calculates output parameters from a raw MultispeQ device response.
  *
  * RIDES values reproduce the openJII "Photosynthesis RIDES 2.1" macro
- * (res/raw/photosynthesis_rides_2_1_macro.js) as run with the openJII helper library:
+ * (photosynthesis_rides_2_1_macro.js in the test resources) as run with the openJII helper library:
  * the same trace windows, multi-phase flash correction, log10 absorbance and rounding.
  * PAR, SPAD and Phi2 follow the JII-MultispeQ-Protocols analyses for those protocols.
  *
@@ -23,7 +23,9 @@ import kotlin.math.pow
 object MultispeqCalculator {
 
     private const val TAG = "MultispeqCalculator"
-    private const val NA = "N/A"
+
+    /** Reported for a parameter that can't be calculated. */
+    const val NA = "N/A"
 
     // -------------------------------------------------------------------------
     // Public API

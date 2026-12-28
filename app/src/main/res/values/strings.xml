@@ -518,7 +518,6 @@
     <string name="traits_format_multispeq">MultispeQ</string>
 
     <!-- MultispeQ trait strings -->
-    <string name="multispeq_protocol_label">Protocol</string>
     <string name="multispeq_connect_button_description">Connect to MultispeQ device</string>
     <string name="multispeq_measure_button">Measure</string>
     <string name="multispeq_disconnect_button">Disconnect</string>
@@ -527,13 +526,14 @@
     <string name="multispeq_connecting">Connecting…</string>
     <string name="multispeq_connected">Connected: %s</string>
     <string name="multispeq_measuring">Measuring…</string>
-    <string name="multispeq_no_protocols">No protocols available</string>
+    <string name="multispeq_measurement_failed">The MultispeQ measurement failed. Nothing was saved.</string>
+    <string name="multispeq_saved_to_entry">MultispeQ measurement saved to %1$s</string>
+    <string name="multispeq_save_failed">The MultispeQ measurement for %1$s could not be saved.</string>
     <string name="multispeq_power_off_button">Power Off</string>
     <string name="multispeq_device_info">Battery: %1$s · FW: %2$s</string>
     <string name="multispeq_device_info_loading">Battery: -- · FW: --</string>
     <string name="multispeq_parameters_card_title">Measurement Parameters</string>
     <string name="multispeq_parameters_summary">%1$d of %2$d parameters selected</string>
-    <string name="multispeq_parameters_tune_button_description">Select measurement parameters</string>
     <string name="multispeq_parameters_none_selected">No parameters selected — environment data collected by default</string>
     <string name="multispeq_parameters_edit_button">Edit</string>
 
