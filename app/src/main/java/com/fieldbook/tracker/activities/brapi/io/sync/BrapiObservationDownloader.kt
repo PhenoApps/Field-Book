@@ -273,12 +273,13 @@ class BrapiObservationDownloader @Inject constructor(
 
             studyFields.forEach { field ->
 
-                //skip observations the field already has, so a repeated download doesn't add reps
+                //skip observations the field already has, so a repeated download doesn't add reps,
+                //and blank ones, which have nothing to show and aren't listed as existing
                 val existingDbIds = dataHelper.getBrAPIExportData(field.studyId, hostUrl)
                     .values.flatten().mapNotNullTo(hashSetOf()) { it.dbId }
 
                 val newObservations = filterToField(field.studyId, observations)
-                    .filter { it.dbId !in existingDbIds }
+                    .filter { it.dbId !in existingDbIds && !it.value.isNullOrBlank() }
 
                 insert(field, newObservations, traitsById)
 

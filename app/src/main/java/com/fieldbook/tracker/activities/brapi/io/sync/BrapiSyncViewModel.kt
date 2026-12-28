@@ -887,7 +887,6 @@ class BrapiSyncViewModel @Inject constructor(
     fun applyPendingResyncChoices(applyAsUpdate: Boolean) {
         if (pendingResyncChoices.isEmpty()) return
 
-        val syncTime = engine.syncTimestamp()
         val updatesToPersist = mutableListOf<Observation>()
 
         pendingResyncChoices.forEach { choice ->
@@ -898,12 +897,7 @@ class BrapiSyncViewModel @Inject constructor(
                 val localObservation = choice.localObservation
                 localObservation.value = choice.preservedLocalValue
                 localObservation.dbId = choice.serverObservation.dbId
-                val serverSyncTime = choice.serverObservation.timestamp
-                if (serverSyncTime != null) {
-                    localObservation.lastSyncedTime = serverSyncTime
-                } else {
-                    localObservation.setLastSyncedTime(syncTime)
-                }
+                localObservation.lastSyncedTime = engine.matchedSyncTime(localObservation, choice.serverObservation)
                 updatesToPersist.add(localObservation)
             } else {
                 resyncAdoptServerKeys.remove(key)

@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.brapi.v2.model.core.BrAPIService as BrAPIServerCallInfo
+import org.threeten.bp.OffsetDateTime
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -404,6 +405,10 @@ class BrapiSyncEngine @Inject constructor(
      * - Unchanged here, changed on the server: an update, the server value replaces the local one.
      * - Changed on both: a conflict for the user to resolve.
      * - Photos are skipped, their stored values are local file references that never match.
+     * - Blank server values not on this device are skipped, there is nothing to show for them.
+     * - Copies of observations this device still lists as new are skipped, the upload that sent them
+     *   was never recorded here. [matchResyncCandidates] asks the user about them, and saving them
+     *   would show the same observation twice.
      *
      * @return inserts: server observations not on this device
      *         updates: server values to write over unedited local observations
@@ -431,6 +436,9 @@ class BrapiSyncEngine @Inject constructor(
         val imageDbIds = (localStatus.syncedImageObservations + localStatus.editedImageObservations +
                 localStatus.incompleteImageObservations).mapNotNull { it.dbId }.toSet()
 
+        val newByFieldBookId = localStatus.newObservations.associateBy { it.fieldBookDbId }
+        val localDeviceId = BrapiDeviceIdProvider.getOrCreate(context)
+
         brapiObservations.forEach { brapiObs ->
 
             val localEdited = editedByDbId[brapiObs.dbId]
@@ -451,6 +459,12 @@ class BrapiSyncEngine @Inject constructor(
                 }
 
                 brapiObs.dbId in imageDbIds -> Unit
+
+                brapiObs.value.isNullOrBlank() -> Unit
+
+                newByFieldBookId[brapiObs.fieldBookDbId]?.let { local ->
+                    isUploadedCopy(local, brapiObs, localDeviceId) && !valuesDiffer(local, brapiObs, traitsById)
+                } == true -> Unit
 
                 //purely new download
                 else -> insertObservations.add(brapiObs)
@@ -682,12 +696,7 @@ class BrapiSyncEngine @Inject constructor(
                 }
 
                 localObservation.dbId = matchedServerObservation.dbId
-                val serverSyncTime = matchedServerObservation.timestamp
-                if (serverSyncTime != null) {
-                    localObservation.lastSyncedTime = serverSyncTime
-                } else {
-                    localObservation.setLastSyncedTime(syncTimestamp())
-                }
+                localObservation.lastSyncedTime = matchedSyncTime(localObservation, matchedServerObservation)
                 dataHelper.markObservationsSynced(listOf(localObservation))
                 adoptServerKeys.remove(choiceKey)
                 uploadAsNewKeys.remove(choiceKey)
@@ -790,14 +799,34 @@ class BrapiSyncEngine @Inject constructor(
             return localDbId == serverObservation.dbId
         }
 
-        val localFieldBookDbId = localObservation.fieldBookDbId
-        val serverFieldBookDbId = serverObservation.fieldBookDbId
-        val serverDeviceId = serverObservation.originDeviceId
+        return isUploadedCopy(localObservation, serverObservation, localDeviceId)
+    }
 
-        return !localFieldBookDbId.isNullOrEmpty()
-                && localFieldBookDbId == serverFieldBookDbId
-                && !serverDeviceId.isNullOrEmpty()
-                && serverDeviceId == localDeviceId
+    /**
+     * Whether this device uploaded the server observation from the local one, values aside. The
+     * plot and trait are compared too, a reset database gives out the same Field Book ids again.
+     */
+    private fun isUploadedCopy(
+        localObservation: Observation,
+        serverObservation: Observation,
+        localDeviceId: String
+    ): Boolean =
+        !localObservation.fieldBookDbId.isNullOrEmpty()
+                && localObservation.fieldBookDbId == serverObservation.fieldBookDbId
+                && serverObservation.originDeviceId == localDeviceId
+                && localObservation.unitDbId == serverObservation.unitDbId
+                // a downloaded observation's variable is already the internal trait id
+                && localObservation.internalVariableDbId == serverObservation.variableDbId
+
+    /**
+     * The sync time for a local observation linked to a server copy with the same value: the later
+     * of the two observation times. The server's alone can be older than a local edit back to the
+     * same value, which would leave the observation counted as edited forever.
+     */
+    fun matchedSyncTime(local: Observation, server: Observation): OffsetDateTime {
+        val serverTime = server.timestamp ?: return OffsetDateTime.now()
+        val localTime = local.timestamp ?: return serverTime
+        return maxOf(serverTime, localTime)
     }
 
     private fun buildResyncChoiceKey(
