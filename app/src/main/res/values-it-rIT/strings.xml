@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Trascina per spostare l\'elemento.</string>
     <string name="dialog_field_sort_no_attributes_found">Nessun attributo trovato.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Tutti gli attributi sono stati utilizzati.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Elimina tutte le entrate di ordinamento.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Inverte l\'ordine di ordinamento.</string>
     <string name="dialog_field_sort_add_content_description">Apre una finestra di dialogo per aggiungere un nuovo attributo di ordinamento.</string>
     <!-- Modify -->
@@ -264,9 +263,7 @@
     <string name="search_attribute_updated_all">Criterio di ricerca aggiornato per campo/i %1$d</string>
     <string name="search_multiple_matches_found">Trovati %1$d appezzamenti corrispondenti. Visualizzazione del primo.</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">Dato</string>
     <string name="field_data_summary">%1$d osservazioni su %2$d caratteri</string>
-    <string name="field_trait_observation_total">\"%d\" osservazioni</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">Nessun dato da rappresentare graficamente</string>
     <string name="chart_incompatible_format">Questo formato di carattere non può essere grafitato</string>
@@ -1491,13 +1488,12 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="brapi_filter_type_crop">Coltura</string>
     <string name="brapi_importer_search_hint">Cerca Testo</string>
     <string name="act_brapi_filter_by_title">Filtra Per: %s</string>
-    <string name="check_all">Verifica Tutti I Filtri</string>
+    <string name="check_all">Seleziona Tutto</string>
     <string name="menu_action_brapi_filter_clear_all">Cancella tutti i filtri</string>
     <string name="brapi_filter_error">Qualcosa è andato storto interrogando per %s</string>
     <string name="brapi_importer_fetch_data">Recupero dei dati, la prima esecuzione potrebbe richiedere un minuto.</string>
     <string name="menu_filter_brapi_reset_cache_title">Reimposta Cache</string>
     <string name="brapi_filter_bottom_sheet_delete_all_description">cancella tutti i filtri</string>
-    <string name="act_brapi_study_import_fetch_levels">Recupero livelli d\'osservazione...</string>
     <string name="act_brapi_study_import_fetch_variables">Recupero variabili per %s...</string>
     <string name="act_brapi_study_import_fetch_units">Recupero unità d\'osservazione per %s...</string>
     <string name="act_brapi_study_import_fetch_germplasm">Recupero del germplasma per %s...</string>
@@ -1527,10 +1523,8 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="search_bar_hint">Ricercando… %s</string>
     <string name="menu_filter_brapi_clear_filters">Cancella Filtri</string>
     <string name="menu_filter_brapi_clear_selection">Cancella selezione</string>
-    <string name="level">Livello</string>
     <string name="primary">Primario</string>
     <string name="secondary">Secondario</string>
-    <string name="sort">Ordina</string>
     <string name="brapi_traits_filter_title">Caratteri</string>
     <string name="brapi_filter_type_study">Studio</string>
     <string name="act_brapi_study_filter">Filtro</string>
@@ -1588,7 +1582,6 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="quick_goto_primary_hint">ID Primario</string>
     <string name="quick_goto_secondary_hint">ID secondario</string>
     <string name="quick_goto_dialog_icon_description">utente in gestione</string>
-    <string name="failed_to_fetch_observation_levels">Recupero dei livelli di osservazione fallito</string>
     <string name="traits_sort_default">Impostazioni predefinite</string>
     <string name="traits_crop_image_parameter">Ritaglia</string>
     <string name="dialog_crop_title">Definisci Regione Di Ritaglio</string>

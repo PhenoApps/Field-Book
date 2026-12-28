@@ -10,7 +10,6 @@ import com.fieldbook.tracker.brapi.service.BrAPIService
 import com.fieldbook.tracker.brapi.service.BrAPIServiceFactory
 import com.fieldbook.tracker.brapi.service.BrAPIServiceV2
 import com.fieldbook.tracker.brapi.service.BrapiDeviceIdProvider
-import com.fieldbook.tracker.brapi.service.BrapiPaginationManager
 import com.fieldbook.tracker.database.DataHelper
 import com.fieldbook.tracker.database.ObservationChangeTracker
 import com.fieldbook.tracker.database.repository.TraitRepository
@@ -23,7 +22,6 @@ import com.fieldbook.tracker.traits.formats.coders.DateJsonCoder
 import com.fieldbook.tracker.utilities.BrapiImplementationHelper
 import com.fieldbook.tracker.utilities.CategoryJsonUtil
 import com.fieldbook.tracker.utilities.DateJsonUtil
-import com.fieldbook.tracker.utilities.JsonUtil
 import com.fieldbook.tracker.utilities.export.ValueProcessorFormatAdapter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -33,7 +31,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -43,7 +44,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.brapi.v2.model.core.BrAPIService as BrAPIServerCallInfo
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -67,7 +67,8 @@ class BrapiSyncEngine @Inject constructor(
     private val preferences: SharedPreferences,
     private val traitRepo: TraitRepository,
     private val valueProcessorFormatAdapter: ValueProcessorFormatAdapter,
-    private val reviewDecisions: BrapiReviewDecisions
+    private val reviewDecisions: BrapiReviewDecisions,
+    private val downloader: BrapiObservationDownloader
 ) {
 
     companion object {
@@ -493,37 +494,7 @@ class BrapiSyncEngine @Inject constructor(
         traitsById: Map<String, TraitObject>
     ): List<Observation> {
 
-        Log.d(TAG, "Saving ${resolution.inserts.size} new observations")
-
-        resolution.inserts.forEach { obs ->
-
-            Log.d(TAG, "Saving observation: ${obs.dbId}")
-
-            obs.internalVariableDbId = obs.variableDbId
-
-            // Store categorical BrAPI values using Field Book's internal JSON format.
-            val value = normalizeDownloadedObservationValue(obs, traitsById)
-
-            val rep = dataHelper.getNextRep(
-                study.studyId.toString(),
-                obs.unitDbId,
-                obs.internalVariableDbId
-            ).toInt()
-
-            dataHelper.insertObservation(
-                obs.unitDbId,
-                obs.internalVariableDbId,
-                value,
-                obs.collector ?: "",
-                "",
-                "",
-                study.studyId.toString(),
-                obs.dbId,
-                obs.timestamp,
-                obs.lastSyncedTime,
-                rep.toString()
-            )
-        }
+        downloader.insert(study, resolution.inserts, traitsById)
 
         Log.d(TAG, "Updating local database with ${resolution.updates.size} updates")
 
@@ -553,7 +524,7 @@ class BrapiSyncEngine @Inject constructor(
             if (obs.internalVariableDbId.isNullOrBlank()) {
                 obs.internalVariableDbId = obs.variableDbId
             }
-            obs.value = normalizeDownloadedObservationValue(obs, traitsById)
+            obs.value = downloader.normalizeValue(obs, traitsById)
         }
 
         try {
@@ -592,129 +563,31 @@ class BrapiSyncEngine @Inject constructor(
         }
     }
 
+    /**
+     * Pages through the study's observations on the server, sending progress for each page and then
+     * the observations of this field's own units, a study imported at several levels is split into
+     * one field per level.
+     */
     fun getObservations(
         brAPIService: BrAPIService,
         study: FieldObject
-    ): Flow<DownloadProgressUpdate> = channelFlow {
+    ): Flow<DownloadProgressUpdate> = flow {
 
-        val pageCount = AtomicInteger(1)
+        val studyDbId = study.studyDbId
+            ?: throw IllegalStateException(context.getString(R.string.brapi_study_db_id_is_missing))
 
-        val brapiStudyId =
-            study.studyDbId
-                ?: throw IllegalStateException(context.getString(R.string.brapi_study_db_id_is_missing))
+        val updates = downloader.fetch(brAPIService, studyDbId, downloader.getVariableDbIds(study))
 
-        val variables = traitRepo.getTraits().filter {
-            it.traitDataSource.isNotEmpty() && it.traitDataSource == study.dataSource
-        }
+        emitAll(updates.map { update ->
+            when (update) {
+                is DownloadProgressUpdate.Completed ->
+                    DownloadProgressUpdate.Completed(downloader.filterToField(study.studyId, update.data))
 
-        val variableDbIds = variables.mapNotNull { it.externalDbId }
-
-        val pageSize = preferences.getString(PreferenceKeys.BRAPI_PAGE_SIZE, "50")?.toInt() ?: 50
-        val paginationManager = BrapiPaginationManager(0, pageSize)
-
-        Log.d(
-            TAG,
-            "Starting to pull observations from brapi server with pagesize: $pageSize and ${variableDbIds.size} variables for $brapiStudyId"
-        )
-
-        //gets the first page of data and updates the pagination manager with total page size
-        val firstPageResult = brAPIService.awaitGetSingleObservationPage(
-            brapiStudyId,
-            variableDbIds,
-            paginationManager
-        )
-
-        Log.d(
-            TAG,
-            "First page returned with ${firstPageResult.size} observations, total pages: ${paginationManager.totalPages}"
-        )
-
-        val totalPages = paginationManager.totalPages ?: 0
-
-        //if there's only one page, we're done.
-        if (totalPages <= 1) {
-
-            send(DownloadProgressUpdate.Completed(firstPageResult))
-
-        } else {
-
-            trySend(
-                DownloadProgressUpdate.InDownloadProgress(
-                    pageCount.get(),
-                    totalPages
-                )
-            )
-
-            val concurrencyLimit = (preferences.getString(
-                PreferenceKeys.BRAPI_MAX_CONCURRENT_OBSERVATION_TRANSFER, "5"
-            ))?.toInt() ?: 5
-
-            val allObservations = brAPIService.awaitGetObservations(
-                brapiStudyId = brapiStudyId,
-                variableDbIds = variableDbIds,
-                paginationManager = paginationManager,
-                initialPages = firstPageResult,
-                concurrencyLimit = concurrencyLimit
-            ) { _, observations ->
-
-                trySend(
-                    DownloadProgressUpdate.InDownloadProgress(
-                        pageCount.incrementAndGet(),
-                        totalPages
-                    )
-                )
-
-                Log.d(TAG, "Downloaded: ${observations.size} observations")
+                is DownloadProgressUpdate.InDownloadProgress -> update
             }
-
-            Log.d(TAG, "All observations returned with ${allObservations.size} observations")
-
-            send(DownloadProgressUpdate.Completed(allObservations))
-        }
+        })
 
     }.flowOn(Dispatchers.IO)
-
-    fun normalizeDownloadedObservationValue(
-        observation: Observation,
-        traitsById: Map<String, TraitObject>
-    ): String {
-        val rawValue = observation.value ?: return ""
-
-        if (rawValue.isBlank() || rawValue == "NA") return rawValue
-
-        val traitId = observation.internalVariableDbId
-            ?.takeIf { it.isNotBlank() }
-            ?: observation.variableDbId?.takeIf { it.isNotBlank() }
-            ?: return rawValue
-        val trait = traitsById[traitId] ?: return rawValue
-
-        return when {
-            trait.format in CategoricalTraitLayout.POSSIBLE_VALUES ->
-                CategoryJsonUtil.encodeDownloadedBrapiCategoricalValue(rawValue, trait.categories)
-
-            trait.format == Formats.DATE.getDatabaseName() -> {
-                // If the value is already internal DateJson, keep it as-is.
-                if (JsonUtil.isJsonValid(rawValue)) return rawValue
-                // Otherwise it's a plain BrAPI ISO-8601 date "YYYY-MM-DD". Convert to DateJson.
-                try {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                    val parsed = sdf.parse(rawValue) ?: return rawValue
-                    val cal = Calendar.getInstance()
-                    cal.time = parsed
-                    DateJsonUtil.encode(
-                        DateJsonCoder.DateJson(
-                            formattedDate = rawValue,
-                            dayOfYear = cal.get(Calendar.DAY_OF_YEAR).toString()
-                        )
-                    )
-                } catch (_: Exception) {
-                    rawValue
-                }
-            }
-
-            else -> rawValue
-        }
-    }
 
     /**
      * Converts observation values to their BrAPI representation in place, ready for upload.

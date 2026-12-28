@@ -68,6 +68,9 @@ Only `.csv`, `.xls`, or `.xlsx` files will appear in the import dialog.
 
 !> Filenames and column headers must exclude the following special characters: `/ ? < > * | "`
 
+A column cannot be named `id` (in upper or lower case), because Field Book uses that name internally.
+Column names that differ only by case, such as `Plot` and `plot`, are treated as duplicates, and only the first one is imported.
+
 Once a file has been selected, the dropdown menu is used to select which column from the file should be used as the `unique_identifier`.
 
 Pressing **Import** will complete the import process.
@@ -233,6 +236,7 @@ Pressing a field item in the fields list opens a Field Detail screen.
 The **<img class="icon" src="_static/icons/fields/delete.png">** in the toolbar can be used to delete the field.
 A confirmation dialog message will be displayed prior to field deletion.
 
+<!-- TODO: replace field_detail_framed.png, it still shows the old Data card. Show the Insights card in its place. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/fields/field_detail_framed.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>Field detail view</i></figcaption> 
@@ -243,14 +247,28 @@ The top card includes metadata about the field (import source, entry count, attr
 **Sorting** displays a dialog to modify the entry order.
 <img class="icon" src="_static/icons/fields/barcode-scan.png"> **Search ID** displays a dialog to choose which unique attribute a barcode search will check against (default is the unique identifer selected on import).
 
-The sort dialog is populated by pressing the <img class="icon" src="_static/icons/fields/plus.png"> icon, and selecting from the list of available columns.
-Column priority for sorting can be modified by using using the <img class="icon" src="_static/icons/traits/reorder-horizontal.png"> icon to drag and reorder them.
-The <img class="icon" src="_static/icons/fields/sort.png"> icon will toggle the sort between ascending and descending.
-The <img class="icon" src="_static/icons/settings/sounds/delete.png"> icon will remove columns that have been added.
+The sort dialog is populated by pressing **Add column** and selecting from the dialog listing the available columns.
+Entries are sorted by the first column, then ties are sorted by the second column, and so on.
+Column priority for sorting can be modified by using the <img class="icon" src="_static/icons/traits/drag_handle.png"> icon to drag and reorder them.
+Each column has its own direction, and the <img class="icon" src="_static/icons/fields/sort.png"> icon toggles that column between ascending and descending.
+The <img class="icon" src="_static/icons/settings/sounds/delete.png"> icon will remove a column, and **Clear** removes them all.
 
+Every column after the first has a serpentine toggle (the U-turn arrow icon).
+A serpentine column reverses its direction for every other value of the column above it.
+For example, sorting by row and then a serpentine column visits row 1 from left to right, row 2 from right to left, and so on, following the path walked through the field.
+When there are more columns above it, the alternation restarts in each group, so sorting by block, row, and a serpentine column starts the first row of every block in the same direction.
+
+Values are sorted naturally, so numbers inside values are compared by their value (A2 comes before A10) and letter case is ignored.
+Blank values are always placed last.
+
+A preview table below the columns lists the first entries in their new order, with the unique ID and a column for each sort column.
+Alternating groups of the first sort column are shaded, which makes serpentine ordering easy to check.
+Changes only take effect after pressing Save.
+
+<!-- TODO: replace field_detail_sort_joined.png, it still shows the old sort dialog. Show the Add column list, and a row then serpentine column sort with its preview table. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/fields/field_detail_sort_joined.png" width="1100px"> 
-  <figcaption class="screenshot-caption"><i>Sorting entries by ascending row, then column</i></figcaption> 
+  <figcaption class="screenshot-caption"><i>Sorting entries by ascending row, then serpentine column</i></figcaption> 
 </figure>
 
 The Search ID dialog displays a list of attributes that are unique within the field.
@@ -258,6 +276,7 @@ By default barcode searches check against the unique identifer that was selected
 Selecting a different attribute will modify the behavior to check against the selected Search ID first, then fall back to checking against the unique identifier if no match is found.
 This choice can be applied to all fields that have the same attribute by selecting the checkbox.
 
+<!-- TODO: replace field_detail_search_id.png, it still shows the old Data card behind the dialog. Show the same dialog over the current Field Detail screen. -->
 <figure class="image">
   <img class="screenshot" src="_static/images/fields/field_detail_search_id.png" width="350px"> 
   <figcaption class="screenshot-caption"><i>The Search ID dialog</i></figcaption> 
@@ -267,6 +286,34 @@ The <img class="icon" src="_static/icons/home/barley.png"> [Collect](collect.md)
 
 The <img class="icon" src="_static/icons/home/save.png"> [Export](export.md) card will export data that has been collected.
 
-The Data card summarizes data that has been collected for the field.
-For each trait with data, the number of observations and percent of entries with phenotypes is displayed in sub-cards.
-Expanding each sub-card will show a chart with a distribution of the phenotypes.
+The <img class="icon" src="_static/icons/home/chart-bar.png"> **Insights** card opens a screen for exploring the field's data in more depth.
+Below its title, the card shows how many observations have been recorded, leaving out those recorded as NA, and how many traits they cover.
+A trait with only NA values is still counted as a trait.
+Its tabs show the data in different ways, and can be switched by tapping a tab or swiping sideways:
+
+- **Summary** shows where the field stands: how complete it is, how many entries have been recorded, and how many observations and traits it has.
+Complete is the share of every entry and trait pairing that has been recorded.
+Its **Trait averages** card shows each trait's mean and standard deviation, median date, or most common category, with its number of observations and NAs and how complete it is.
+- **Progress** shows how collection went: the days it took place, who collected, coverage and observations per day over the period, and, when more than one person collected, how much each recorded.
+- **Statistics** summarizes one trait, shows the spread of its values, and plots numeric and date values against the time they were recorded to reveal drift.
+Values that can't be read as a number or date are left out, and a note shows how many.
+- **Map** lays the trait out by the field's row and column attributes, with a box plot of the values in each row and column and how much of the trait's variation the rows and the columns each explain.
+Values are shaded light to dark, or, with **Mean scaled**, colored red to green by how far they fall below or above the field mean, with each side scaled to the lowest or highest value recorded.
+The rows, columns, and coloring are chosen with the gear button on the map card.
+When entries share the same row and column only one of them is shown, and a note below the map shows how many are not.
+- **Variation** ranks every way of grouping the field, by its attributes such as rep or treatment and by collector and collection day, by how much of a trait's variation each one explains.
+The measure allows for the number of groups, so a grouping made of many small groups is not ranked highly by chance.
+Tapping a grouping shows its groups side by side.
+- **Correlations** shows the correlations between numeric and date traits as a matrix, with the traits numbered and named across the top and numbered down the side.
+The upper half shows each pair's correlation, and the lower half its significance: * for p < 0.05, ** for p < 0.01, and *** for p < 0.001.
+Pairs sharing fewer than 10 entries are left blank, since a correlation from so few is mostly chance.
+Tapping a cell plots that pair of traits against each other below it, with the correlation's p-value.
+
+<!-- TODO: add field_insights_overview_joined.png, showing the Summary, Progress, and Statistics tabs side by side. Use the generated sample field so the charts have data. -->
+
+<!-- TODO: add field_insights_analysis_joined.png, showing the Map, Variation, and Correlations tabs side by side. Use the generated sample field, where height and lodging are correlated. -->
+
+Values recorded as NA count toward completeness, since the entry was assessed, but are left out of the charts and statistics.
+Dates are compared by day of the year, and when a trait's dates cross New Year within one season, January is placed after December.
+Tapping a chart shows the values behind the point, bar, cell, or group that was tapped, below the chart.
+On the map and scatter plots, pressing and holding opens a magnifier that follows your finger, and lifting it selects what is at its center.

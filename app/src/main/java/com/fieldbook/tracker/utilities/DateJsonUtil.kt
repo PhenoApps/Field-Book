@@ -5,6 +5,7 @@ import com.fieldbook.tracker.traits.formats.coders.DateJsonCoder
 import com.google.common.reflect.TypeToken
 import com.google.gson.Gson
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Locale
 
@@ -68,6 +69,21 @@ class DateJsonUtil {
 
             val formattedDate: String? = dateJson?.formattedDate
             return parseDayOfYear(formattedDate ?: value)
+        }
+
+        /**
+         * The full date of a stored date observation, or null when it has no year: a bare day of
+         * year, or one the version 19 migration gave a "????" year.
+         */
+        fun extractDate(value: String): LocalDate? = try {
+
+            // Gson leaves absent members null whatever the declared type says.
+            val formattedDate: String? = (decode(value) as? DateJsonCoder.DateJson)?.formattedDate
+
+            LocalDate.parse((formattedDate ?: value).trim())
+
+        } catch (_: Exception) {
+            null
         }
 
         private fun parseDayOfYear(value: String): Int? {

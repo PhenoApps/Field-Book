@@ -7,6 +7,8 @@ import androidx.work.Configuration;
 
 import com.fieldbook.tracker.BuildConfig;
 import com.fieldbook.tracker.activities.brapi.io.sync.BrapiReconnectNotifier;
+import com.fieldbook.tracker.storage.StorageTreeUtil;
+import com.fieldbook.tracker.utilities.LogcatRecorder;
 
 import javax.inject.Inject;
 
@@ -31,6 +33,12 @@ public class FieldBook extends MultiDexApplication implements Configuration.Prov
     @Override
     public void onCreate() {
         super.onCreate();
+
+        //drop any persisted single-document grants so the storage tree is the only persisted uri
+        StorageTreeUtil.INSTANCE.releaseNonTreePermissions(this);
+
+        //must run after the release above, resuming can read the storage root
+        LogcatRecorder.INSTANCE.resume(this);
 
         brapiReconnectNotifier.start();
     }

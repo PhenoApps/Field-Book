@@ -1,7 +1,5 @@
 package com.fieldbook.tracker.activities.brapi.io.filter
 
-import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.ProgressBar
@@ -31,14 +29,6 @@ import kotlinx.coroutines.launch
 abstract class ListFilterActivity : ThemedActivity(),
     CoroutineScope by MainScope() {
 
-    companion object {
-
-        fun getIntent(activity: Activity): Intent {
-            return Intent(activity, ListFilterActivity::class.java)
-        }
-    }
-
-    protected val searchModels: ArrayList<String> = arrayListOf()
     protected var searchJob: Job? = null
 
     protected lateinit var fetchDescriptionTv: TextView
@@ -117,18 +107,10 @@ abstract class ListFilterActivity : ThemedActivity(),
         progressBar = findViewById(R.id.act_list_filter_pb)
         searchBar = findViewById(R.id.act_list_filter_sb)
 
-        searchBar.editText.setDropDownBackgroundResource(android.R.color.white)
-
         importTextView.text = getString(R.string.act_brapi_filter_apply)
 
         setupRecyclerView()
 
-    }
-
-    protected fun setProgress(progress: Int, progressMax: Int) {
-        progressBar.isIndeterminate = false
-        progressBar.progress = progress
-        progressBar.max = progressMax
     }
 
     open fun resetSelectionCountDisplay() = Unit
@@ -136,9 +118,11 @@ abstract class ListFilterActivity : ThemedActivity(),
     private fun setupRecyclerView() {
 
         recyclerView.adapter = CheckboxListAdapter { checked, position ->
-            if (position in cache.indices) {
 
-                val item = cache[position]
+            //the shown list can be narrowed by search, so positions index it rather than the cache
+            val item = (recyclerView.adapter as? CheckboxListAdapter)?.currentList?.getOrNull(position)
+
+            if (item != null) {
 
                 item.checked = checked
 

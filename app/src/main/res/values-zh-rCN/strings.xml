@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">拖动以移动项目。</string>
     <string name="dialog_field_sort_no_attributes_found">找不到特性。</string>
     <string name="dialog_field_sort_no_more_attributes_found">已使用所有属性。</string>
-    <string name="dialog_field_sort_delete_all_content_description">删除所有排序条目。</string>
     <string name="dialog_field_sort_toggle_order_content_description">反转排序。</string>
     <string name="dialog_field_sort_add_content_description">打开对话框以添加一个新属性来排序。</string>
     <!-- Modify -->
@@ -243,8 +242,6 @@
     <string name="search_attribute_updated_all">%1$d 田区的搜索属性已更新</string>
     <string name="search_multiple_matches_found">找到 %1$d 匹配的小区，显示第一个。</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">数据</string>
-    <string name="field_trait_observation_total">“%d” 观测值</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">没有可用于图表的数据</string>
     <string name="chart_incompatible_format">此格式的性状无法用于图表</string>
@@ -734,7 +731,6 @@
     <!-- spectral trait strings -->
     <!-- inno spectra -->
     <!-- stages reported while the inno spectra device is connecting -->
-    <string name="sort">排序</string>
     <string name="brapi_traits_filter_title">性状</string>
     <string name="dialog_quick_goto_title">快速转移</string>
     <string name="dialog_quick_goto_go">转至</string>

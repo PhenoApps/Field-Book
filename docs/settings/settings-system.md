@@ -37,6 +37,18 @@ Turns off the share dialog that opens by default when data is exported.
 
 Returns all Field Book settings to defaults.
 
+## Debugging
+
+#### Debug Log
+
+Records app logs for 1, 3, or 5 minutes to help the development team troubleshoot a problem.
+Select a duration, then repeat the steps that cause the problem.
+Recording stops automatically when the time is up, or earlier if the setting is changed to `Off`.
+If the app closes or crashes while recording, it continues in the same file when the app is reopened before the time is up.
+
+The log is saved as a text file starting with `fb_log_` in the main Field Book storage folder.
+Logs can include field, entry, and trait data, so review the file before sharing it.
+
 ## Crashlytics
 
 #### <img class="icon" src="_static/icons/settings/profile/card-account-details-outline.png"> Unique ID

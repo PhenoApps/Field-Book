@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Arrastre para mover elemento.</string>
     <string name="dialog_field_sort_no_attributes_found">No se encontraron atributos.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Se han usado todos los atributos.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Elimina todas las entradas ordenadas.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Invierte orden de ordenación.</string>
     <string name="dialog_field_sort_add_content_description">Abre un diálogo para agregar un nuevo atributo para ordenar por.</string>
     <!-- Modify -->
@@ -264,9 +263,7 @@
     <string name="search_attribute_updated_all">Buscar atributo actualizado para %1$d campo(s)</string>
     <string name="search_multiple_matches_found">Se encontraron parcelas coincidentes con %1$d . Mostrando la primera.</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">Datos</string>
     <string name="field_data_summary">%1$d observaciones en %2$d rasgos</string>
-    <string name="field_trait_observation_total">\"%d\" observaciones</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">No hay datos para graficar</string>
     <string name="chart_incompatible_format">Este formato de rasgo no puede ser graficado</string>
@@ -1493,13 +1490,12 @@
     <string name="brapi_filter_type_crop">Cultivo</string>
     <string name="brapi_importer_search_hint">Buscar Texto</string>
     <string name="act_brapi_filter_by_title">Filtrar por: %s</string>
-    <string name="check_all">Marcar Todos los Filtros</string>
+    <string name="check_all">Seleccionar Todo</string>
     <string name="menu_action_brapi_filter_clear_all">Limpiar todos los filtros</string>
     <string name="brapi_filter_error">Algo salió mal al consultar por %s</string>
     <string name="brapi_importer_fetch_data">Obteniendo datos, la primera ejecución puede tardar un minuto.</string>
     <string name="menu_filter_brapi_reset_cache_title">Restablecer Cache</string>
     <string name="brapi_filter_bottom_sheet_delete_all_description">limpiar todos los filtros</string>
-    <string name="act_brapi_study_import_fetch_levels">Obteniendo niveles de observación...</string>
     <string name="act_brapi_study_import_fetch_variables">Obteniendo variables para %s...</string>
     <string name="act_brapi_study_import_fetch_units">Obteniendo unidades de observación para %s...</string>
     <string name="act_brapi_study_import_fetch_germplasm">Obteniendo germplasma para %s...</string>
@@ -1529,10 +1525,8 @@
     <string name="search_bar_hint">Buscando… %s</string>
     <string name="menu_filter_brapi_clear_filters">Limpiar Filtros</string>
     <string name="menu_filter_brapi_clear_selection">Limpiar Selección</string>
-    <string name="level">Nivel</string>
     <string name="primary">Primario</string>
     <string name="secondary">Secundario</string>
-    <string name="sort">Ordenar</string>
     <string name="brapi_traits_filter_title">Rasgos</string>
     <string name="brapi_filter_type_study">Estudio</string>
     <string name="act_brapi_study_filter">Filtro</string>
@@ -1590,7 +1584,6 @@
     <string name="quick_goto_primary_hint">ID Primario</string>
     <string name="quick_goto_secondary_hint">ID secundario</string>
     <string name="quick_goto_dialog_icon_description">persona en funciones</string>
-    <string name="failed_to_fetch_observation_levels">Fallo obteniendo el nivel de las observaciónes</string>
     <string name="traits_sort_default">Predeterminado</string>
     <string name="traits_crop_image_parameter">Recortar</string>
     <string name="dialog_crop_title">Definir Región de Recorte</string>
