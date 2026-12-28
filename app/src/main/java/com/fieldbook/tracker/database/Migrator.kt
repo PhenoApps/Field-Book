@@ -11,7 +11,9 @@ import androidx.core.database.getStringOrNull
 import com.fieldbook.tracker.database.migrators.DateFormatVersion19
 import com.fieldbook.tracker.database.migrators.RefactorMigratorVersion13
 import com.fieldbook.tracker.database.migrators.GroupMigratorVersion14
+import com.fieldbook.tracker.database.migrators.ObservationIndexMigratorVersion22
 import com.fieldbook.tracker.database.migrators.ObservationMediaMigratorVersion21
+import com.fieldbook.tracker.database.migrators.StudyDbLevelsMigratorVersion22
 import com.fieldbook.tracker.database.migrators.MulticatToCategoricalVersion20
 import com.fieldbook.tracker.database.migrators.SpectralMigratorVersion16
 import com.fieldbook.tracker.database.migrators.TraitAliasSynonymVersion18
@@ -478,13 +480,20 @@ class Migrator {
 
         fun migrateToVersion22(db: SQLiteDatabase) {
 
-            ZplTemplateMigratorVersion22().migrate(db)
-                .onFailure {
-                    Log.e(TAG, "Failed to migrate to version 22", it)
-                }
-                .onSuccess {
-                    Log.d(TAG, "Migrated to version 22")
-                }
+            //branches in the same release share version 22, each migrator runs even if another fails
+            listOf(
+                ObservationIndexMigratorVersion22(),
+                StudyDbLevelsMigratorVersion22(),
+                ZplTemplateMigratorVersion22()
+            ).forEach { migrator ->
+                migrator.migrate(db)
+                    .onFailure {
+                        Log.e(TAG, "Failed to migrate to version 22", it)
+                    }
+                    .onSuccess {
+                        Log.d(TAG, "Migrated to version 22: ${migrator.javaClass.simpleName}")
+                    }
+            }
         }
     }
 

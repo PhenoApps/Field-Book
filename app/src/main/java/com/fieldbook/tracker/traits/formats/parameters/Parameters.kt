@@ -16,6 +16,9 @@ enum class Parameters {
     ALLOW_OTHER,
     CANOPY_SENSITIVITY,
     DURATION,
+    CAPTURE_VIDEO,
+    OUTLIER_DETECTION,
+    AUTO_ADVANCE_DIGITS,
     PRINT_TEMPLATE;
 
     companion object {

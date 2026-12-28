@@ -13,11 +13,7 @@ import com.fieldbook.tracker.utilities.BackgroundUiTask
  * to template placeholders. It shows the same tabbed interface as infobars (attributes,
  * traits, other), with the field name added to the top of the attributes list.
  */
-class LabelFieldChooserDialog : AttributeChooserDialog(
-    showTraits = true,
-    showOther = true,
-    showSystemAttributes = true
-) {
+class LabelFieldChooserDialog : AttributeChooserDialog() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState)

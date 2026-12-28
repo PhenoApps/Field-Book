@@ -7,7 +7,6 @@ import android.graphics.Rect
 import android.location.Location
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -22,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.fieldbook.tracker.R
 import com.fieldbook.tracker.activities.brapi.BrapiActivity
@@ -41,27 +42,22 @@ import com.fieldbook.tracker.objects.FieldFileObject
 import com.fieldbook.tracker.objects.FieldObject
 import com.fieldbook.tracker.preferences.GeneralKeys
 import com.fieldbook.tracker.preferences.PreferenceKeys
+import com.fieldbook.tracker.preferences.enums.TransferSource
+import com.fieldbook.tracker.traits.formats.Formats
 import com.fieldbook.tracker.utilities.BrapiAccountHelper
 import com.fieldbook.tracker.utilities.SnackbarUtils
 import com.fieldbook.tracker.utilities.TapTargetUtil
 import com.fieldbook.tracker.utilities.Utils
+import com.fieldbook.tracker.utilities.sort.FieldSortSpec
 import com.getkeepsafe.taptargetview.TapTarget
 import com.getkeepsafe.taptargetview.TapTargetSequence
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import dagger.hilt.android.AndroidEntryPoint
 import org.phenoapps.utils.BaseDocumentTreeUtil
 import pub.devrel.easypermissions.AfterPermissionGranted
 import pub.devrel.easypermissions.EasyPermissions
 import java.io.IOException
-import java.util.ArrayList
-import java.util.LinkedHashMap
-import java.util.NoSuchElementException
-import java.util.StringJoiner
-import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import java.util.Locale
-import androidx.core.content.edit
-import androidx.core.net.toUri
-import com.fieldbook.tracker.traits.formats.Formats
 
 @AndroidEntryPoint
 class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
@@ -76,13 +72,16 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
 
     private lateinit var fieldFile: FieldFileObject.FieldFileBase
     private lateinit var unique: Spinner
+
+    // file position of each column offered in the unique spinner, which leaves out empty and duplicate columns
+    private var columnPositions: List<Int> = emptyList()
     private lateinit var mGpsTracker: GPSTracker
 
     private val importRunnable = Runnable {
         ImportRunnableTask(
             this@FieldEditorActivity,
             fieldFile,
-            unique.selectedItemPosition,
+            columnPositions[unique.selectedItemPosition],
             unique.selectedItem.toString()
         ).execute(0)
     }
@@ -425,13 +424,13 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
     }
 
     private fun handleImportAction() {
-        val importer = mPrefs.getString("IMPORT_SOURCE_DEFAULT", "ask")
-        when (importer) {
-            "ask" -> showFileDialog()
-            "local" -> loadLocal()
-            "brapi" -> loadBrAPI()
-            "cloud" -> loadCloud()
-            else -> showFileDialog()
+        when (TransferSource.fromValue(
+            mPrefs.getString(PreferenceKeys.IMPORT_SOURCE_DEFAULT, TransferSource.DEFAULT.value)
+        )) {
+            TransferSource.ASK -> showFileDialog()
+            TransferSource.LOCAL -> loadLocal()
+            TransferSource.BRAPI -> loadBrAPI()
+            TransferSource.CLOUD -> loadCloud()
         }
     }
 
@@ -475,8 +474,7 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
         if (hasBrapi) {
             val activeAccount = brapiAccountHelper.findAccount()
             val displayName = activeAccount?.let {
-                brapiAccountHelper.getUserData(it, com.fieldbook.tracker.brapi.BrapiAuthenticator.KEY_DISPLAY_NAME)
-                    ?.takeIf { name -> name.isNotEmpty() }
+                brapiAccountHelper.accountInfo(it)?.displayName?.takeIf { name -> name.isNotEmpty() }
             } ?: getString(R.string.brapi_edit_display_name_default)
             importArray[3] = displayName
         }
@@ -603,15 +601,25 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
 
             // find all observations with coordinates by filtering the type of format used in the variable
             try {
+                // cache whether each study exists and is not archived
+                val activeStudies = mutableMapOf<Int, Boolean>()
+
                 db.getAllObservationDetails(false).filter {
                     Formats.isGeoFormat(it.observation_variable_field_book_format ?: "text")
                 }.mapNotNull {
+                    // observation study ids are strings, the unit model expects an int
+                    val studyId = it.study_id.toIntOrNull() ?: return@mapNotNull null
+                    val active = activeStudies.getOrPut(studyId) {
+                        db.getFieldObject(studyId)?.archived == false
+                    }
+                    if (!active) return@mapNotNull null
+
                     // convert to obs. unit model with just the study id and geo_coordinates,
                     // this will allow obs. value coordinate comparison and navigation to the
                     // nearest field
                     ObservationUnitModel(
                         mapOf(
-                            "study_id" to it.study_id,
+                            "study_id" to studyId,
                             "geo_coordinates" to it.value,
                         )
                     )
@@ -749,35 +757,39 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
 
         val importColumns = fieldFile.columns ?: run {
             // in some cases getColumns is returning null, so print an error message to the user
-            Utils.makeToast(this, getString(R.string.act_field_editor_failed_to_read_columns))
+            val message = if (fieldFile.isTooLarge) {
+                R.string.act_field_editor_file_too_large
+            } else {
+                R.string.act_field_editor_failed_to_read_columns
+            }
+            Utils.makeToast(this, getString(message))
             return
         }
 
-        // only reserved word for now is id which is used in many queries
-        // other sqlite keywords are sanitized with a tick mark to make them an identifier
-        val reservedNames = arrayOf("id")
-        val list = listOf(*reservedNames)
-
         // replace specials and emptys and add them to the actual columns list to be displayed
         val actualColumns = ArrayList<String>()
+        val positions = ArrayList<Int>()
 
         // define flag to let the user know characters were replaced at the end of the loop
         var hasSpecialCharacters = false
-        for (columnName in importColumns) {
-            if (list.contains(columnName.lowercase(Locale.ROOT))) {
-                Utils.makeToast(this, "${getString(R.string.import_error_column_name)} \"$columnName\"")
+        importColumns.forEachIndexed { position, columnName ->
+
+            // replace the special characters, only add to the actual list if it is not empty
+            val name = if (DataHelper.hasSpecialChars(columnName)) {
+                hasSpecialCharacters = true
+                DataHelper.replaceSpecialChars(columnName)
+            } else columnName
+
+            // protected names collide with columns used when switching fields (issue 1478)
+            if (DataHelper.isProtectedColumnName(name)) {
+                Utils.makeToast(this, "${getString(R.string.import_error_column_name)} \"$name\"")
                 return
             }
 
-            // replace the special characters, only add to the actual list if it is not empty
-            if (DataHelper.hasSpecialChars(columnName)) {
-                hasSpecialCharacters = true
-                val replaced = DataHelper.replaceSpecialChars(columnName)
-                if (replaced.isNotEmpty() && !actualColumns.contains(replaced)) {
-                    actualColumns.add(replaced)
-                }
-            } else if (columnName.isNotEmpty()) { // handle normal column
-                actualColumns.add(columnName)
+            // sqlite column names are case-insensitive, so Plot and plot are duplicates
+            if (name.isNotEmpty() && actualColumns.none { it.equals(name, ignoreCase = true) }) {
+                actualColumns.add(name)
+                positions.add(position)
             }
         }
 
@@ -785,6 +797,7 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
             if (hasSpecialCharacters) {
                 Utils.makeToast(this, getString(R.string.import_error_columns_replaced))
             }
+            columnPositions = positions
             importDialog(actualColumns.toTypedArray())
         } else {
             Toast.makeText(
@@ -836,44 +849,18 @@ class FieldEditorActivity : BaseFieldActivity(), FieldSortController {
     }
 
     override fun showSortDialog(field: FieldObject?) {
-        val order = field?.sortColumnsStringArray
-        val sortOrderList = ArrayList<String>()
-
-        if (order != null) {
-            val orderList = order.split(",")
-            if (orderList.isNotEmpty() && orderList.first().isNotEmpty()) {
-                sortOrderList.addAll(orderList)
-            }
-        }
-
-        // initialize: initial items are the current sort order, selectable items are the obs. unit attributes.
-        val dialogFragment = field?.let { field ->
-            FieldSortDialogFragment().newInstance(
-                this,
-                field,
-                sortOrderList.toTypedArray(),
-                db.getAllObservationUnitAttributeNames(field.studyId)
-            )
-        }
-
-        dialogFragment?.show(this.supportFragmentManager, "FieldSortDialogFragment")
-    }
-
-    override fun submitSortList(field: FieldObject?, attributes: Array<String?>?) {
         if (field == null) return
 
-        val joiner = StringJoiner(",")
-        attributes?.filterNotNull()?.forEach { joiner.add(it) }
+        FieldSortDialogFragment.newInstance(field.studyId)
+            .show(supportFragmentManager, FieldSortDialogFragment.TAG)
+    }
 
-        val sortOrder = joiner.toString()
-
+    override fun submitSort(studyId: Int, sortSpec: FieldSortSpec) {
         try {
-            db.updateStudySort(sortOrder, field.studyId)
+            db.updateStudySort(sortSpec, studyId)
 
-            field.sortColumnsStringArray = sortOrder
-
-            if (mPrefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0) == field.studyId) {
-                fieldSwitcher.switchField(field)
+            if (mPrefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0) == studyId) {
+                fieldSwitcher.switchField(db.getFieldObject(studyId))
                 CollectActivity.reloadData = true
             }
 

@@ -133,7 +133,6 @@
     <string name="list_item_field_sort_drag_content_description">Trascina per spostare l\'elemento.</string>
     <string name="dialog_field_sort_no_attributes_found">Nessun attributo trovato.</string>
     <string name="dialog_field_sort_no_more_attributes_found">Tutti gli attributi sono stati utilizzati.</string>
-    <string name="dialog_field_sort_delete_all_content_description">Elimina tutte le entrate di ordinamento.</string>
     <string name="dialog_field_sort_toggle_order_content_description">Inverte l\'ordine di ordinamento.</string>
     <string name="dialog_field_sort_add_content_description">Apre una finestra di dialogo per aggiungere un nuovo attributo di ordinamento.</string>
     <!-- Modify -->
@@ -264,9 +263,7 @@
     <string name="search_attribute_updated_all">Criterio di ricerca aggiornato per campo/i %1$d</string>
     <string name="search_multiple_matches_found">Trovati %1$d appezzamenti corrispondenti. Visualizzazione del primo.</string>
     <!--    <string name="field_default_sort_order">import order</string>-->
-    <string name="field_data_title">Dato</string>
     <string name="field_data_summary">%1$d osservazioni su %2$d caratteri</string>
-    <string name="field_trait_observation_total">\"%d\" osservazioni</string>
     <!-- Field Detail Charts -->
     <string name="chart_no_data">Nessun dato da rappresentare graficamente</string>
     <string name="chart_incompatible_format">Questo formato di carattere non può essere grafitato</string>
@@ -632,7 +629,8 @@
     <string name="trait_boolean_unset">Rimuovi</string>
     <!-- Trait Layout: GoPro -->
     <string name="trait_go_pro_capture_button_text">Cattura\n</string>
-    <string name="trait_go_pro_await_device_title">Scansione per GoPro</string>
+    <string name="trait_go_pro_await_device_title">Seleziona una GoPro associata</string>
+    <string name="trait_go_pro_no_paired_devices">Nessuna GoPro associata trovata. Associa prima la fotocamera nelle impostazioni Bluetooth di Android.</string>
     <string name="trait_go_pro_await_ble_title">In Attesa Della Connessione GoPro BLE</string>
     <string name="trait_go_pro_await_ble_message">Comunicando con GoPro BLE, questo potrebbe richiedere un minuto.</string>
     <string name="trait_go_pro_await_ap_title">Aspettando GoPro AP</string>
@@ -642,6 +640,23 @@
     <string name="go_pro_layout_black_11_not_detected">Questo carattere è stato fatto per un GoPro Black 11, si prega di contattare gli sviluppatori per implementare il tuo modello GoPro.\n</string>
     <string name="go_pro_frag_connect_btn_content_description">Connettiti a una fotocamera GoPro.\n</string>
     <string name="trait_go_pro_capture_content_description">Cattura un\'immagine da un dispositivo GoPro connesso.\n</string>
+    <string name="gopro_error_ble_failed">Impossibile connettersi al GoPro tramite Bluetooth.</string>
+    <string name="gopro_error_ble_timeout">Tempo scaduto il collegamento al GoPro tramite Bluetooth.</string>
+    <string name="gopro_error_ble_disconnected">Ha perso la connessione Bluetooth a GoPro.</string>
+    <string name="gopro_error_wifi_unavailable">Impossibile entrare nella rete Wi-Fi GoPro.</string>
+    <string name="gopro_error_wifi_lost">Ha perso la rete Wi-Fi GoPro.</string>
+    <string name="gopro_error_stream_failed">Impossibile avviare l\'anteprima live di GoPro.</string>
+    <string name="gopro_error_stream_timeout">L\'anteprima live di GoPro non è iniziata. Accendi la fotocamera spenta e accesa, quindi riprova.</string>
+    <string name="gopro_stage_bluetooth">Connessione tramite Bluetooth…</string>
+    <string name="gopro_stage_enabling_ap">Attivazione della fotocamera Wi‐Fi…</string>
+    <string name="gopro_stage_joining_wifi">Entrando nella fotocamera Wi‐Fi…</string>
+    <string name="gopro_stage_starting_preview">Avvio dell\'anteprima live…</string>
+    <string name="gopro_error_not_connected">GoPro non è connesso.</string>
+    <string name="gopro_error_capture_busy">Salvando ancora la foto precedente.</string>
+    <string name="gopro_error_capture_timeout">GoPro non ha finito di catturare in tempo.</string>
+    <string name="gopro_error_capture_failed">L\'acquisizione di GoPro non è riuscita.</string>
+    <string name="gopro_error_no_new_photo">Il GoPro non ha prodotto una nuova foto.</string>
+    <string name="gopro_error_download_failed">Impossibile copiare la foto da GoPro.</string>
     <!-- Trait Layout: USB Camera -->
     <string name="trait_usb_camera_zoom_in_button_text">Aumenta Zoom</string>
     <string name="trait_usb_camera_zoom_out_button_text">Diminuisci Zoom</string>
@@ -710,6 +725,11 @@
     <string name="dialog_multi_measure_confirm_delete_title">Le osservazioni selezionate e i media allegati per questo carattere verranno eliminati definitivamente.</string>
     <string name="dialog_multi_measure_delete">Elimina</string>
     <string name="dialog_multi_measure_select_all">Seleziona tutti</string>
+    <!--- Save failure -->
+    <string name="dialog_save_failed_title">Impossibile salvare questo valore</string>
+    <string name="dialog_save_failed_message">Nulla è stato registrato per la entrata %1$s. Il valore è ancora a schermo ma non è nel database.\n\nQuesto di solito significa che il dispositivo è fuori spazio di archiviazione. Libera spazio, poi riprova.\n\nNon continuare a raccogliere fino a quando un valore salva - tutto ciò che inserisci sarà perso.</string>
+    <string name="dialog_save_failed_retry">Riprovare</string>
+    <string name="dialog_save_failed_dismiss">Ignora</string>
     <!--- GeoNav -->
     <string name="menu_collect_start_geo_nav_title">Avvia GeoNav</string>
     <string name="activity_collect_found_plot">Navigato verso la parcella in prossimità</string>
@@ -1173,9 +1193,15 @@
     <string name="brapi_auth_deny">Autorizzazione BrAPI negata</string>
     <string name="brapi_auth_failed_remove">Rimuovi</string>
     <string name="brapi_auth_error_starting">Errore durante l\'avvio dell\'autenticazione BrAPI</string>
+    <string name="brapi_auth_error_starting_reason">Errore Nell\'Avvio Di BrAPI Auth: %1$s</string>
     <string name="brapi_auth_permission_deny">ERRORE: Non hai i permessi necessari per eseguire questa azione</string>
     <string name="brapi_auth_needed_title">Accesso necessario</string>
     <string name="brapi_auth_needed">Devi aver effettuato l\'accesso al sistema con cui stai tentando di sincronizzare i dati in per sincronizzare i tuoi dati.\n\nVuoi autenticarti ora?</string>
+    <string name="brapi_account_migration_deferred">Riavvia il Field Book per completare l\'aggiornamento di BrAPI</string>
+    <string name="brapi_shared_account_not_signed_in">Accedi a questo server dall\'app che lo possiede, quindi selezionalo di nuovo qui</string>
+    <string name="brapi_add_account_already_shared">%1$s fornisce già questo server. Sceglierlo dai server condivisi invece di aggiungerlo di nuovo</string>
+    <string name="brapi_auth_success_already_shared">Accesso effettuato. Questo server è già condiviso da un\'altra app, quindi rimane elencato</string>
+    <string name="brapi_auth_success_no_account">Accesso effettuato, ma il server non può essere salvato. Riavvia il Field Book e riprova</string>
     <!-- BrAPI Import -->
     <string name="import_dialog_title_brapi_fields">Importazione Campo BrAPI</string>
     <string name="brapi_load_data_button">Carica Campi</string>
@@ -1434,6 +1460,14 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="inno_spectra_save_failed">Salvataggio fallito</string>
     <string name="inno_spectra_hardware_incompatible">Hardware incompatibile</string>
     <string name="inno_spectra_function_locked">Funzione Bloccata</string>
+    <!-- stages reported while the inno spectra device is connecting -->
+    <string name="inno_spectra_connect_connecting">Connessione in corso</string>
+    <string name="inno_spectra_connect_handshake">Avvio in corso</string>
+    <string name="inno_spectra_connect_device_info">Lettura informazioni dispositivo</string>
+    <string name="inno_spectra_connect_device_uuid">Identificazione del dispositivo</string>
+    <string name="inno_spectra_connect_device_status">Stato di lettura</string>
+    <string name="inno_spectra_connect_scan_configs">Caricamento impostazioni di scansione</string>
+    <string name="inno_spectra_connect_ready">Pronto</string>
     <string name="header_temperature">Temperatura</string>
     <string name="header_humidity">Umidità</string>
     <string name="header_firmware">Firmware</string>
@@ -1454,13 +1488,12 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="brapi_filter_type_crop">Coltura</string>
     <string name="brapi_importer_search_hint">Cerca Testo</string>
     <string name="act_brapi_filter_by_title">Filtra Per: %s</string>
-    <string name="check_all">Verifica Tutti I Filtri</string>
+    <string name="check_all">Seleziona Tutto</string>
     <string name="menu_action_brapi_filter_clear_all">Cancella tutti i filtri</string>
     <string name="brapi_filter_error">Qualcosa è andato storto interrogando per %s</string>
     <string name="brapi_importer_fetch_data">Recupero dei dati, la prima esecuzione potrebbe richiedere un minuto.</string>
     <string name="menu_filter_brapi_reset_cache_title">Reimposta Cache</string>
     <string name="brapi_filter_bottom_sheet_delete_all_description">cancella tutti i filtri</string>
-    <string name="act_brapi_study_import_fetch_levels">Recupero livelli d\'osservazione...</string>
     <string name="act_brapi_study_import_fetch_variables">Recupero variabili per %s...</string>
     <string name="act_brapi_study_import_fetch_units">Recupero unità d\'osservazione per %s...</string>
     <string name="act_brapi_study_import_fetch_germplasm">Recupero del germplasma per %s...</string>
@@ -1490,10 +1523,8 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="search_bar_hint">Ricercando… %s</string>
     <string name="menu_filter_brapi_clear_filters">Cancella Filtri</string>
     <string name="menu_filter_brapi_clear_selection">Cancella selezione</string>
-    <string name="level">Livello</string>
     <string name="primary">Primario</string>
     <string name="secondary">Secondario</string>
-    <string name="sort">Ordina</string>
     <string name="brapi_traits_filter_title">Caratteri</string>
     <string name="brapi_filter_type_study">Studio</string>
     <string name="act_brapi_study_filter">Filtro</string>
@@ -1551,7 +1582,6 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="quick_goto_primary_hint">ID Primario</string>
     <string name="quick_goto_secondary_hint">ID secondario</string>
     <string name="quick_goto_dialog_icon_description">utente in gestione</string>
-    <string name="failed_to_fetch_observation_levels">Recupero dei livelli di osservazione fallito</string>
     <string name="traits_sort_default">Impostazioni predefinite</string>
     <string name="traits_crop_image_parameter">Ritaglia</string>
     <string name="dialog_crop_title">Definisci Regione Di Ritaglio</string>
@@ -1631,6 +1661,7 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="nix_error_bluetooth_permissions">Devi accettare i permessi bluetooth o provare a riavviare l\'app.</string>
     <string name="nix_error_bluetooth_unavailable">Bluetooth non disponibile.</string>
     <string name="nix_error_bluetooth_disabled">Il Bluetooth è disabilitato sul dispositivo.</string>
+    <string name="nix_error_connect_failed">Impossibile connettersi al dispositivo, riprovare.</string>
     <string name="list_item_color_placeholder_content_description">Segnaposto per nuova scansione</string>
     <string name="loading">Caricando</string>
     <string name="nix_error_no_network">Nix potrebbe richiedere internet per funzionare correttamente.</string>
@@ -1717,6 +1748,10 @@ Caratteri e campi creati manualmente o importati tramite CSV dovranno essere esp
     <string name="edited_images">Immagini modificate</string>
     <string name="include_images">Includi Immagini</string>
     <string name="no_observations_to_upload">Nessuna osservazione da caricare</string>
+    <plurals name="brapi_unsyncable_observations">
+        <item quantity="one">L\'osservazione di %1$d non può essere sincronizzata perché le carattere non è stata importata da %2$s.</item>
+        <item quantity="other">Le osservazioni di %1$d non possono essere sincronizzate perché le carattere non sono state importate da %2$s.</item>
+    </plurals>
     <string name="sync_statistics">Statistiche Di Sincronizzazione</string>
     <string name="synced_observations">Osservazioni Sincronizzate</string>
     <string name="synced_images">Immagini sincronizzate</string>

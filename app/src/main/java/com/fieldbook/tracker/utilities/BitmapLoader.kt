@@ -109,22 +109,16 @@ class BitmapLoader {
                 bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
             }
 
-            //convert normalized coordinates to relative image coordinates
-            val rtlx = min(max((tlx * w).toInt(), 0), w)
-            val rtly = min(max((tly * h).toInt(), 0), h)
-            val rblx = min(max((blx * w).toInt(), 0), w)
-            val rbly = min(max((bly * h).toInt(), 0), h)
+            //convert normalized coordinates to relative image coordinates,
+            //ordering corners in case the handles crossed
+            val rtlx = min(max((min(tlx, blx) * w).toInt(), 0), w - 1)
+            val rtly = min(max((min(tly, bly) * h).toInt(), 0), h - 1)
+            val rblx = min(max((max(tlx, blx) * w).toInt(), 0), w)
+            val rbly = min(max((max(tly, bly) * h).toInt(), 0), h)
 
-            var iw = max(0, min(w, rblx - rtlx))
-            var ih = max(0, min(h, rbly - rtly))
-
-            if (iw + rtlx > w) {
-                iw = w
-            }
-
-            if (ih + rtly > h) {
-                ih = h
-            }
+            //ensure a non-empty crop that stays within the bitmap bounds
+            val iw = min(max(rblx - rtlx, 1), w - rtlx)
+            val ih = min(max(rbly - rtly, 1), h - rtly)
 
             //crop bmp
             val croppedBmp = Bitmap.createBitmap(bmp, rtlx, rtly, iw, ih)

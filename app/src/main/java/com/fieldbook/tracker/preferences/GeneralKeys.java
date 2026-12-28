@@ -15,6 +15,12 @@ public class GeneralKeys {
     public static final String CRASHLYTICS_ID_ENABLED               = "com.tracker.fieldbook.preference.crashlytics.user_id_enabled";
     public static final String CRASHLYTICS_ID_REFRESH               = "com.tracker.fieldbook.preference.crashlytics.refresh";
     public static final String CRASHLYTICS_ID                       = "com.tracker.fieldbook.preference.crashlytics.id";
+
+    //Debugging
+    public static final String LOGCAT_CAPTURE_DURATION              = "com.tracker.fieldbook.preference.debug.logcat_capture_duration";
+    public static final String LOGCAT_CAPTURE_END_TIME              = "com.tracker.fieldbook.preference.debug.logcat_capture_end_time";
+    public static final String LOGCAT_CAPTURE_FILE_URI              = "com.tracker.fieldbook.preference.debug.logcat_capture_file_uri";
+
     public static final String FIRST_NAME = "FirstName";
     public static final String LAST_NAME = "LastName";
     public static final String PERSON_UPDATE = "PersonUpdate";
@@ -141,11 +147,16 @@ public class GeneralKeys {
 
     // Field and trait detail
     public static final String FIELD_DETAIL_OVERVIEW_COLLAPSED = "FIELD_DETAIL_OVERVIEW_COLLAPSED";
-    public static final String FIELD_DETAIL_DATA_COLLAPSED = "FIELD_DETAIL_DATA_COLLAPSED";
     public static final String FIELD_DETAIL_FIELD_ID = "FIELD_DETAIL_FIELD_ID";
     public static final String TRAIT_DETAIL_OVERVIEW_COLLAPSED = "TRAIT_DETAIL_OVERVIEW_COLLAPSED";
     public static final String TRAIT_DETAIL_OPTIONS_COLLAPSED = "TRAIT_DETAIL_OPTIONS_COLLAPSED";
     public static final String TRAIT_DETAIL_DATA_COLLAPSED = "TRAIT_DETAIL_DATA_COLLAPSED";
+
+    // Field insights settings, shared by every field
+    public static final String FIELD_INSIGHTS_MAP_ROW_ATTRIBUTE = "FIELD_INSIGHTS_MAP_ROW_ATTRIBUTE";
+    public static final String FIELD_INSIGHTS_MAP_COLUMN_ATTRIBUTE = "FIELD_INSIGHTS_MAP_COLUMN_ATTRIBUTE";
+    public static final String FIELD_INSIGHTS_MAP_COLOR_MODE = "FIELD_INSIGHTS_MAP_COLOR_MODE";
+    public static final String FIELD_INSIGHTS_COMPARE_SORT = "FIELD_INSIGHTS_COMPARE_SORT";
 
     //Data grid
     //old preference used with only one header
@@ -189,6 +200,8 @@ public class GeneralKeys {
     public static final String CAMERA_RESOLUTION = "com.fieldbook.tracker.traits.camera.RESOLUTION";
 
     public static final String USB_CAMERA_PREVIEW = "com.fieldbook.tracker.traits.camera.usb.PREVIEW";
+
+    public static final String GOPRO_CAMERA_PREVIEW = "com.fieldbook.tracker.traits.camera.gopro.PREVIEW";
 
     public static final String USB_CAMERA_RESOLUTION_INDEX = "com.fieldbook.tracker.traits.camera.USB_RESOLUTION_INDEX";
 

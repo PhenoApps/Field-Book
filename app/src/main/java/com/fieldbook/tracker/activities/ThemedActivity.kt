@@ -43,8 +43,8 @@ open class ThemedActivity: AppCompatActivity() {
             //set the theme
             val (themeIndex, textIndex) = with(prefs) {
 
-                (getString(PreferenceKeys.THEME, "0")?.toInt()
-                    ?: 0) to (getString(PreferenceKeys.TEXT_THEME, "1")?.toInt() ?: 1)
+                (getString(PreferenceKeys.THEME, DEFAULT.toString())?.toInt()
+                    ?: DEFAULT) to (getString(PreferenceKeys.TEXT_THEME, MEDIUM.toString())?.toInt() ?: MEDIUM)
 
             }
 
@@ -212,6 +212,15 @@ open class ThemedActivity: AppCompatActivity() {
     override fun finishActivity(requestCode: Int) {
         super.finishActivity(requestCode)
         disableTransitionAnimations()
+    }
+
+    /**
+     * Keeps the screen on during long downloads so the device doesn't sleep and drop the connection.
+     * Window flag only, so no wake lock permission is needed, and it's cleared when the activity finishes.
+     */
+    protected fun setKeepScreenOn(keepOn: Boolean) {
+        if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     /**

@@ -8,10 +8,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Photo traits can now capture RAW, adjust exposure, and modify white balance (https://github.com/PhenoApps/Field-Book/pull/1549)
+- New optional auto advance for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1553)
+- New Insights view in Field Details (https://github.com/PhenoApps/Field-Book/pull/1566)
+- New optional outlier detection for numeric traits (https://github.com/PhenoApps/Field-Book/pull/1563)
+- New optional fuzzy search to help identify entries from malformed barcodes (https://github.com/PhenoApps/Field-Book/pull/1550)
+- New setting to capture device logs for debugging (https://github.com/PhenoApps/Field-Book/pull/1546)
+- Categories in categorical traits can now be reordered (https://github.com/PhenoApps/Field-Book/pull/1567)
+- Icons for BrAPI-imported traits now include a server badge (https://github.com/PhenoApps/Field-Book/pull/1551)
+- Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
+- Field sort dialog now has natural sort and serpentine options (https://github.com/PhenoApps/Field-Book/pull/1564)
+- BrAPI import now allows multiple levels to imported simultaneously (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import can filter studies by server lists (https://github.com/PhenoApps/Field-Book/pull/1547)
 
 ### Changed
+- Field import and export now handle duplicate, blank, and conflicting column names (https://github.com/PhenoApps/Field-Book/pull/1552)
+- Field treatment factors now imported via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1554)
+- Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
+- BrAPI import UI improved significantly (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import query optimizations (https://github.com/PhenoApps/Field-Book/pull/1547)
+- BrAPI import can now import existing observations (https://github.com/PhenoApps/Field-Book/pull/1547)
 
 ### Fixed
+- GoPro bug fixes and optimizations (https://github.com/PhenoApps/Field-Book/pull/1568)
+
+## [v7.3.6] - 2026-12-28
+
+### Added
+- Canopy cover trait now allows for repeated measures (https://github.com/PhenoApps/Field-Book/pull/1585)
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1584)
+
+## [v7.3.5] - 2026-11-24
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1583)
+
+## [v7.3.4] - 2026-11-17
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1577)
+
+## [v7.3.3] - 2026-11-10
+
+### Fixed
+- Bug fixes and enhancements (https://github.com/PhenoApps/Field-Book/pull/1559)
+- Features requiring FFmpegKit no longer crash on 32-bit devices (https://github.com/PhenoApps/Field-Book/pull/1535)
+
+## [v7.3.2] - 2026-10-06
+
+### Changed
+- Improved USB camera integration (https://github.com/PhenoApps/Field-Book/pull/1544)
+
+### Fixed
+- Slashes in trait names no longer stop images from saving (https://github.com/PhenoApps/Field-Book/pull/1556)
+
+## [v7.3.1] - 2026-09-29
+
+### Added
+- Sync now lists observations that cannot be sent via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1542)
+
+### Changed
+- User is now notified of failed database writes (https://github.com/PhenoApps/Field-Book/pull/1515)
+
+### Fixed
+- Boox barcode scanning and theme improvements (https://github.com/PhenoApps/Field-Book/pull/1532)
+- InnoSpectra and Nix trait improvements and bug fixes (https://github.com/PhenoApps/Field-Book/pull/1529)
+- GoPro connection improvements (https://github.com/PhenoApps/Field-Book/pull/1522)
+- Canopy trait improvements and bug fixes (https://github.com/PhenoApps/Field-Book/pull/1514)
+- BrAPI account manager improvements and optimizations (https://github.com/PhenoApps/Field-Book/pull/1524)
+- Traits imported via BrAPI are now filtered to match the correct observation unit level (https://github.com/PhenoApps/Field-Book/pull/1513)
+- Photos taken on Samsung One UI 8.5 devices are now saved correctly (https://github.com/PhenoApps/Field-Book/pull/1525)
+- Last selected entry no longer changes after modifying trait visibility (https://github.com/PhenoApps/Field-Book/pull/1517)
+- Fixed several issues with the Pollinator trait (https://github.com/PhenoApps/Field-Book/pull/1519)
 
 ## [v7.3.0] - 2026-08-10
 
@@ -979,3 +1049,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [v7.2.3]: https://github.com/PhenoApps/Field-Book/releases/tag/7.2.3
 
 [v7.3.0]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.0
+[v7.3.1]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.1
+[v7.3.2]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.2
+[v7.3.3]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.3
+[v7.3.4]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.4
+[v7.3.5]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.5
+[v7.3.6]: https://github.com/PhenoApps/Field-Book/releases/tag/7.3.6

@@ -1,6 +1,7 @@
 package com.fieldbook.tracker.activities.brapi.io.mapper
 
 import android.content.Context
+import android.util.Log
 import com.fieldbook.tracker.brapi.service.BrAPIService
 import com.fieldbook.tracker.brapi.service.BrAPIServiceV2.ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES
 import com.fieldbook.tracker.objects.TraitObject
@@ -29,13 +30,11 @@ fun BrAPIObservationVariable.toTraitObject(context: Context) = TraitObject().als
         it.traitDataSource = url
     }
 
-    scale?.validValues?.minimumValue?.let { min ->
-        it.minimum = min.toString()
-    }
-
-    scale?.validValues?.maximumValue?.let { max ->
-        it.maximum = max.toString()
-    }
+    // only attributes set here are saved when a trait is re-imported, so set these even when the
+    // server has no value, otherwise limits it has since removed would be kept
+    it.minimum = scale?.validValues?.minimumValue?.toString() ?: ""
+    it.maximum = scale?.validValues?.maximumValue?.toString() ?: ""
+    it.categories = ""
 
     val dataType = scale?.dataType
     it.format = if (dataType != null) {
@@ -44,9 +43,10 @@ fun BrAPIObservationVariable.toTraitObject(context: Context) = TraitObject().als
         "text"
     }
 
-    if (it.format == "multicat") { // convert brapi multicat to field book categorical
+    // convert brapi multicat to field book categorical
+    it.allowMulticat = it.format == "multicat"
+    if (it.allowMulticat) {
         it.format = "categorical"
-        it.allowMulticat = true
     }
 
     scale?.validValues?.categories?.let { categories ->
@@ -56,21 +56,48 @@ fun BrAPIObservationVariable.toTraitObject(context: Context) = TraitObject().als
         }
     }
 
-    if (additionalInfo != null && additionalInfo.has(ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES)) {
-
-        additionalInfo.getAsJsonArray(ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES)?.let { array ->
-
-            val listType = object : TypeToken<List<String?>?>() {}.type
-
-            it.observationLevelNames =
-                Gson().fromJson<List<String>>(
-                    array,
-                    listType
-                )
-
-        }
-    }
+    it.observationLevelNames = getObservationLevelNames()
 
     it.visible = true
 
+}
+
+/**
+ * The BMS implementation of BrAPI 2.x includes an observationLevelNames array in a variable's
+ * additionalInfo. This metadata identifies the level(s) at which a variable is used within a
+ * study/field, and is not otherwise retrievable through GET /variables.
+ *
+ * Returns null when the variable does not carry the metadata.
+ */
+fun BrAPIObservationVariable.getObservationLevelNames(): List<String>? {
+
+    if (additionalInfo == null || !additionalInfo.has(ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES)) return null
+
+    return try {
+
+        val array = additionalInfo.getAsJsonArray(ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES) ?: return null
+
+        val listType = object : TypeToken<List<String?>?>() {}.type
+
+        Gson().fromJson<List<String>>(array, listType)
+
+    } catch (e: Exception) {
+
+        Log.e("PhenotypingMapper", "Failed to parse $ADDITIONAL_INFO_OBSERVATION_LEVEL_NAMES", e)
+
+        null
+    }
+}
+
+/**
+ * BMS specific. Variables that declare observation levels only belong to the study at those
+ * levels; variables without the metadata are kept, so servers that don't supply it are unaffected.
+ */
+fun BrAPIObservationVariable.isAtObservationLevel(levelName: String?): Boolean {
+
+    if (levelName == null) return true
+
+    val levels = getObservationLevelNames() ?: return true
+
+    return levels.any { it.equals(levelName, ignoreCase = true) }
 }

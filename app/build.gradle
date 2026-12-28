@@ -79,6 +79,12 @@ android {
 
         buildConfigField "String", "NIX_LICENSE", "\"${nixLicense.replaceAll("\"", "\\\\\"")}\""
 
+        // The BrAPI account type this app owns, read by res/xml/brapi_authenticator.xml. It has to
+        // stay equal to BrapiAccountConstants.accountTypeFor(applicationId), which is what the code
+        // derives at runtime — and it has to differ per variant, or a debug and a release install
+        // would fight over the same account type on one device.
+        resValue "string", "brapi_account_type", "org.phenoapps.brapi.com.fieldbook.tracker"
+
     }
 
     buildTypes {
@@ -94,6 +100,7 @@ android {
             clean
             debuggable true
             applicationIdSuffix ".debug"
+            resValue "string", "brapi_account_type", "org.phenoapps.brapi.com.fieldbook.tracker.debug"
             //proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
@@ -140,6 +147,7 @@ dependencies {
 
     implementation project(':brapi-provider')
     implementation project(':label-print')
+    implementation project(':uvc')
 
     //seven segment display compose ui
     implementation 'com.github.rabross:SegmentedDisplay:0.4.0'
@@ -179,7 +187,7 @@ dependencies {
 
     implementation 'com.google.zxing:core:3.5.3'
 
-    implementation('com.github.phenoapps:phenolib:v0.9.55')
+    implementation('com.github.phenoapps:phenolib:v0.9.57')
 
     implementation 'com.google.android.exoplayer:exoplayer:2.19.1'
     implementation 'androidx.media3:media3-exoplayer:1.8.0'
@@ -190,7 +198,6 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 
     //uvc camera java native libs
-    implementation("com.serenegiant:common:2.12.4")
 
     //ffmpeg 16kb
     implementation("com.arthenica:smart-exception-java:0.2.1")
@@ -201,6 +208,8 @@ dependencies {
     implementation "com.squareup.okhttp:okhttp:2.7.5"
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("io.gsonfire:gson-fire:1.8.4") //required v1
+    //newer tzdb than the 1.5.0 pulled in by brapi/phenolib, unknown zone ids crash ZoneId.systemDefault()
+    implementation 'org.threeten:threetenbp:1.7.5'
 
     implementation 'org.jsoup:jsoup:1.12.2'
     implementation 'net.sourceforge.jexcelapi:jxl:2.6.10'
@@ -256,11 +265,8 @@ dependencies {
     testImplementation 'org.powermock:powermock-module-junit4:2.0.9'
     testImplementation 'org.powermock:powermock-api-mockito2:2.0.9'
 
-    //androidx exif interface
-    implementation "androidx.exifinterface:exifinterface:1.4.1"
-
     //camerax
-    def camerax_version = "1.4.2"
+    def camerax_version = "1.5.3"
 
     implementation "androidx.camera:camera-effects:$camerax_version"
 
@@ -268,6 +274,7 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:$camerax_version"
     implementation "androidx.camera:camera-view:$camerax_version"
     implementation "androidx.camera:camera-core:$camerax_version"
+    implementation "androidx.camera:camera-video:$camerax_version"
 
     // The view and compose calendar library
     implementation 'com.kizitonwose.calendar:view:2.5.0'

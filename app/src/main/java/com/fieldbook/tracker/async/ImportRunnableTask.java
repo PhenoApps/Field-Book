@@ -36,6 +36,7 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
     boolean uniqueFail;
     boolean containsDuplicates = false;
     boolean fieldNameExists = false;
+    String protectedColumnName = null;
 
     public ImportRunnableTask(Context context, FieldFileObject.FieldFileBase fieldFile,
                               int idColPosition, String unique) {
@@ -109,7 +110,8 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
                 //later we will skip the rows if these are not present
                 if (!columns[i].isEmpty()) {
 
-                    if (!nonEmptyColumns.contains(columns[i])) {
+                    //sqlite column names are case-insensitive, so Plot and plot are duplicates
+                    if (!containsIgnoreCase(nonEmptyColumns, columns[i])) {
                         nonEmptyColumns.add(columns[i]);
                         nonEmptyIndices.add(i);
 
@@ -121,24 +123,34 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
                 }
             }
 
+            //protected names collide with columns used when switching fields (issue 1478)
+            protectedColumnName = DataHelper.findProtectedColumnName(nonEmptyColumns);
+            if (protectedColumnName != null) {
+                mFieldFile.close();
+                return -1;
+            }
+
             FieldObject f = mFieldFile.createFieldObject();
             f.setUniqueId(unique);
 
             controller.getDatabase().beginTransaction();
 
-            studyId = controller.getDatabase().createField(f, nonEmptyColumns, false);
+            int line = 0;
 
-            if (studyId == -1) {
-                fieldNameExists = true;
-                throw new RuntimeException();
-            }
+            // every path must end the transaction, an open one holds the shared connection
+            // and blocks every other thread's queries
+            try {
 
-            //start iterating over all the rows of the csv file only if we found the u/p/s indices
-            if (uniqueIndex > -1) {
+                studyId = controller.getDatabase().createField(f, nonEmptyColumns, false);
 
-                int line = 0;
+                if (studyId == -1) {
+                    fieldNameExists = true;
+                    throw new RuntimeException();
+                }
 
-                try {
+                //start iterating over all the rows of the csv file only if we found the u/p/s indices
+                if (uniqueIndex > -1) {
+
                     while (true) {
                         data = mFieldFile.readNext();
                         if (data == null)
@@ -167,38 +179,29 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
                         line++;
                     }
-
-                    controller.getDatabase().setTransactionSuccessfull();
-
-                } catch (Exception e) {
-
-                    lineFail = line;
-
-                    e.printStackTrace();
-
-                    throw e;
-
-                } finally {
-
-                    controller.getDatabase().endTransaction();
-
                 }
+
+                controller.getDatabase().setTransactionSuccessfull();
+
+            } catch (Exception e) {
+
+                lineFail = line;
+
+                throw e;
+
+            } finally {
+
+                controller.getDatabase().endTransaction();
+
             }
 
-
             mFieldFile.close();
-
-            controller.getDatabase().close();
-            controller.getDatabase().open();
 
             controller.getDatabase().updateImportDate(studyId);
 
         } catch (Exception e) {
             e.printStackTrace();
             fail = true;
-
-            controller.getDatabase().close();
-            controller.getDatabase().open();
         }
 
 
@@ -212,6 +215,17 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
         if (dialog.isShowing())
             dialog.dismiss();
+
+        if (protectedColumnName != null) {
+            SharedPreferences.Editor ed = preferences.edit();
+            ed.putString(GeneralKeys.FIELD_FILE, null);
+            ed.putBoolean(GeneralKeys.IMPORT_FIELD_FINISHED, false);
+            ed.apply();
+            if (context != null) {
+                Utils.makeToast(context, context.getString(R.string.import_error_column_name) + " \"" + protectedColumnName + "\"");
+            }
+            return;
+        }
 
         if (fail | uniqueFail | mFieldFile.hasSpecialCharacters()) {
             controller.getDatabase().deleteField(result);
@@ -261,6 +275,13 @@ public class ImportRunnableTask extends AsyncTask<Integer, Integer, Integer> {
 
             }
         }
+    }
+
+    private static boolean containsIgnoreCase(ArrayList<String> list, String value) {
+        for (String s : list) {
+            if (s.equalsIgnoreCase(value)) return true;
+        }
+        return false;
     }
 
     private boolean verifyUniqueColumn(FieldFileObject.FieldFileBase fieldFile) {

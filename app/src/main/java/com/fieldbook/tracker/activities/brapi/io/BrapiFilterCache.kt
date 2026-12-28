@@ -1,10 +1,12 @@
 package com.fieldbook.tracker.activities.brapi.io
 
 import android.content.Context
+import android.util.Log
 import androidx.preference.PreferenceManager
 import com.fieldbook.tracker.activities.brapi.io.filter.BrapiCropsFilterActivity
 import com.fieldbook.tracker.activities.brapi.io.filter.BrapiProgramFilterActivity
 import com.fieldbook.tracker.activities.brapi.io.filter.BrapiSeasonsFilterActivity
+import com.fieldbook.tracker.activities.brapi.io.filter.BrapiStudyListsFilterActivity
 import com.fieldbook.tracker.activities.brapi.io.filter.BrapiTrialsFilterActivity
 import com.fieldbook.tracker.activities.brapi.io.filter.filterer.BrapiStudyFilterActivity
 import com.fieldbook.tracker.activities.brapi.io.filter.filterer.BrapiTraitFilterActivity
@@ -19,11 +21,43 @@ import java.lang.reflect.Type
 class BrapiFilterCache {
     companion object {
 
+        private const val TAG = "BrapiFilterCache"
+
         private const val JSON_FILE_NAME = "com.fieldbook.tracker.activities.filters.json"
 
-        enum class CacheClearInterval {
-            EVERY, DAILY, WEEKLY, NEVER
+        /**
+         * The parsed cache file and the file's (last modified, length) when it was read or written.
+         * The file can hold every trial and study of a large server, and parsing it on each screen,
+         * on the main thread, paused opening the study import. Kept until the file changes.
+         */
+        @Volatile
+        private var memory: Pair<Pair<Long, Long>, BrapiCacheModel>? = null
+
+        private fun File.stamp() = lastModified() to length()
+
+        //callers reassign studies and variables when filtering, so each gets its own model,
+        //gson leaves fields missing from older cache files null despite their types
+        @Suppress("USELESS_ELVIS", "UNNECESSARY_SAFE_CALL")
+        private fun BrapiCacheModel.shallowCopy() =
+            BrapiCacheModel(studies ?: emptyList(), variables?.toMutableMap() ?: mutableMapOf(), studyLists)
+
+        enum class CacheClearInterval(val value: String) {
+            EVERY("0"),
+            DAILY("1"),
+            WEEKLY("2"),
+            NEVER("3");
+
+            companion object {
+                @JvmField
+                val DEFAULT = NEVER
+
+                fun fromValue(value: String?): CacheClearInterval =
+                    entries.find { it.value == value } ?: DEFAULT
+            }
         }
+
+        private const val ONE_DAY_MILLIS = 24 * 60 * 60 * 1000L
+        private const val ONE_WEEK_MILLIS = 7 * ONE_DAY_MILLIS
 
         fun saveVariables(context: Context, models: List<BrAPIObservationVariable>) {
             saveToStorage(context,
@@ -37,26 +71,30 @@ class BrapiFilterCache {
         fun checkClearCache(context: Context) {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val currentTime = System.currentTimeMillis()
-            when (prefs.getString(
-                PreferenceKeys.BRAPI_INVALIDATE_CACHE_INTERVAL,
-                CacheClearInterval.NEVER.ordinal.toString()
+            when (CacheClearInterval.fromValue(
+                prefs.getString(
+                    PreferenceKeys.BRAPI_INVALIDATE_CACHE_INTERVAL,
+                    CacheClearInterval.DEFAULT.value
+                )
             )) {
-                CacheClearInterval.EVERY.ordinal.toString() -> delete(context, false)
-                CacheClearInterval.DAILY.ordinal.toString() -> {
+                CacheClearInterval.EVERY -> delete(context, false)
+                CacheClearInterval.DAILY -> {
                     val lastCleared =
                         prefs.getLong(PreferenceKeys.BRAPI_INVALIDATE_CACHE_LAST_CLEAR, 0)
-                    if (currentTime - lastCleared > 24 * 60 * 60 * 1000) {
+                    if (currentTime - lastCleared > ONE_DAY_MILLIS) {
                         delete(context, false)
                     }
                 }
 
-                CacheClearInterval.WEEKLY.ordinal.toString() -> {
+                CacheClearInterval.WEEKLY -> {
                     val lastCleared =
                         prefs.getLong(PreferenceKeys.BRAPI_INVALIDATE_CACHE_LAST_CLEAR, 0)
-                    if (currentTime - lastCleared > 7 * 24 * 60 * 60 * 1000) {
+                    if (currentTime - lastCleared > ONE_WEEK_MILLIS) {
                         delete(context, false)
                     }
                 }
+
+                CacheClearInterval.NEVER -> Unit
             }
         }
 
@@ -65,14 +103,37 @@ class BrapiFilterCache {
             context.externalCacheDir?.let { cacheDir ->
                 val file = File(cacheDir, JSON_FILE_NAME)
                 if (file.exists()) {
-                    val json = file.readText()
-                    return Gson().fromJson(
-                        json,
-                        getTypeToken()
-                    )
+
+                    val stamp = file.stamp()
+
+                    val model = memory?.takeIf { it.first == stamp }?.second
+                        ?: readFile(file)?.also { memory = stamp to it }
+                        ?: return BrapiCacheModel.empty()
+
+                    return model.shallowCopy()
                 }
             }
             return BrapiCacheModel.empty()
+        }
+
+        /**
+         * Parses the cache file, or deletes it and returns null if it can't be parsed, so the data is
+         * downloaded again rather than failing on every open. A write cut off by the app being killed
+         * could leave a partial file before saves went through a temporary file.
+         */
+        private fun readFile(file: File): BrapiCacheModel? {
+
+            val model = try {
+                Gson().fromJson<BrapiCacheModel>(file.readText(), getTypeToken())
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read the BrAPI cache, it will be downloaded again", e)
+                null
+            }
+
+            //gson returns null for an empty file
+            if (model == null) file.delete()
+
+            return model
         }
 
         fun saveStudyTrialsToFile(context: Context, models: List<TrialStudyModel>) {
@@ -82,10 +143,27 @@ class BrapiFilterCache {
                 })
         }
 
+        fun saveStudyLists(context: Context, lists: List<StudyListModel>) {
+            saveToStorage(context,
+                getStoredModels(context).also { storedModel ->
+                    storedModel.studyLists = lists
+                })
+        }
+
         fun saveToStorage(context: Context, model: BrapiCacheModel) {
             val json = Gson().toJson(model, getTypeToken())
             context.externalCacheDir?.let {
-                File(it, JSON_FILE_NAME).writeText(json)
+                val file = File(it, JSON_FILE_NAME)
+                val temp = File(it, "$JSON_FILE_NAME.tmp")
+                temp.writeText(json)
+                //a rename replaces the file in one step, so a write that's cut off leaves the previous cache
+                //rather than a partial one, the delete is for file systems that won't rename over a file
+                if (!temp.renameTo(file)) {
+                    file.delete()
+                    temp.renameTo(file)
+                }
+                //the caller may keep changing its model, so the saved state is copied
+                memory = file.stamp() to model.shallowCopy()
             }
         }
 
@@ -96,6 +174,7 @@ class BrapiFilterCache {
                     BrapiSeasonsFilterActivity.FILTER_NAME,
                     BrapiProgramFilterActivity.FILTER_NAME,
                     BrapiCropsFilterActivity.FILTER_NAME,
+                    BrapiStudyListsFilterActivity.FILTER_NAME,
                     BrapiStudyFilterActivity.FILTER_NAME,
                     BrapiTraitFilterActivity.FILTER_NAME,
                 )) {
@@ -114,6 +193,8 @@ class BrapiFilterCache {
                 clearPreferences(context, BrapiStudyFilterActivity.FILTERER_KEY)
                 clearPreferences(context, BrapiTraitFilterActivity.FILTERER_KEY)
             }
+
+            memory = null
 
             context.externalCacheDir?.let {
                 File(it, JSON_FILE_NAME).delete()

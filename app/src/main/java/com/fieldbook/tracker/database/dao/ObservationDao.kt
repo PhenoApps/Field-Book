@@ -32,17 +32,74 @@ class ObservationDao {
      */
     data class RepeatSummary(val count: Int, val latestValue: String?)
 
+    /** One row for [replaceAllForStudy]. [traitId] is the trait's internal id. */
+    data class NewObservation(
+        val plotId: String,
+        val traitId: Int,
+        val value: String,
+        val collector: String,
+        val timestamp: OffsetDateTime,
+        val rep: String
+    )
+
+    /**
+     * Reference values for outlier detection.
+     *
+     * [values] holds every numeric rep, while [plotCount] is the number of distinct plots they came
+     * from. Reps of one plot tend to be similar, so plots, not values, measure how much data there is.
+     */
+    data class NumericReference(val values: List<Double>, val plotCount: Int)
+
     companion object {
 
         const val TAG = "ObservationDao"
 
+        /**
+         * For each observation unit in the study, the ids of the given traits that have a non-null value.
+         * Units with none of the traits collected are absent from the map.
+         * Used to skip collected entries without building the full export table.
+         */
+        fun getCollectedTraitIdsByUnit(studyId: Int, traitIds: List<String>): Map<Int, Set<String>> = withDatabase { db ->
+
+            val ids = traitIds.mapNotNull { it.toIntOrNull() }.distinct()
+
+            if (ids.isEmpty()) return@withDatabase emptyMap()
+
+            val query = """
+                SELECT units.${ObservationUnit.PK}, obs.${ObservationVariable.FK}
+                FROM ${Observation.tableName} AS obs
+                JOIN ${ObservationUnit.tableName} AS units ON units.observation_unit_db_id = obs.${ObservationUnit.FK}
+                WHERE obs.${Study.FK} = $studyId AND units.${Study.FK} = $studyId
+                    AND obs.value IS NOT NULL
+                    AND obs.${ObservationVariable.FK} IN (${ids.joinToString(",")})
+            """.trimIndent()
+
+            db.rawQuery(query, null).use { cursor ->
+                val collected = HashMap<Int, MutableSet<String>>()
+                while (cursor.moveToNext()) {
+                    collected.getOrPut(cursor.getInt(0)) { HashSet() }.add(cursor.getInt(1).toString())
+                }
+                collected
+            }
+
+        } ?: emptyMap()
+
+        /**
+         * Returns null when no observation carries [id].
+         *
+         * toFirst() answers a miss with an empty row rather than nothing, and ObservationModel
+         * reads its columns through map delegates, so handing that row on produced a model that
+         * threw NoSuchElementException on first field access instead of a null callers could
+         * check. Spectral facts whose observation had been deleted crashed the trait that way.
+         */
         fun getById(id: String): ObservationModel? = withDatabase { db ->
 
             db.query(Observation.tableName,
                 where = "${Observation.PK} = ?",
                 whereArgs = arrayOf(id))
                 .toFirst()
-                .let { ObservationModel(it) }
+                .takeIf { it.isNotEmpty() }
+                ?.let { ObservationModel(it) }
 
         }
 
@@ -140,6 +197,38 @@ class ObservationDao {
 
             } ?: emptyArray()
 
+        /**
+         * Numeric values of a trait in a study, used as the reference for outlier detection.
+         * Every rep of [excludeObsUnit] is left out so the value being checked can't skew it, and
+         * values that aren't plain numbers (NA, math expressions) are dropped.
+         * A plot only counts toward [NumericReference.plotCount] if at least one of its values is kept.
+         */
+        fun getNumericValuesForTrait(studyId: String, traitDbId: String, excludeObsUnit: String): NumericReference = withDatabase { db ->
+
+            val query = """
+                SELECT observation_unit_id, value
+                FROM observations
+                WHERE study_id = ? AND observation_variable_db_id = ? AND observation_unit_id != ?
+            """.trimIndent()
+
+            db.rawQuery(query, arrayOf(studyId, traitDbId, excludeObsUnit)).use { cursor ->
+
+                val plots = HashSet<String>()
+
+                val values = buildList {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(1)?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let {
+                            add(it)
+                            plots.add(cursor.getString(0) ?: "")
+                        }
+                    }
+                }
+
+                NumericReference(values, plots.size)
+            }
+
+        } ?: NumericReference(emptyList(), 0)
+
 //        fun getAllFromAYear(startDate: String, endDate: String): Array<ObservationModel> = withDatabase { db ->
 //
 //            db.query(
@@ -188,6 +277,35 @@ class ObservationDao {
         fun getDefaultRepeatedValue(studyId: String, obsUnit: String, traitDbId: String) =
             getAllRepeatedValues(studyId, obsUnit, traitDbId).minByOrNull { it.rep.toInt() }?.rep
                 ?: "1"
+
+        /**
+         * Highest rep of each unit and trait in the study, keyed by (observation unit id, trait id),
+         * from the same observations as getNextRepeatedValue, so reps for many inserts can be
+         * worked out from one query rather than a query per observation.
+         */
+        fun getMaxReps(studyId: String): Map<Pair<String, String>, Int> = withDatabase { db ->
+
+            val maxReps = hashMapOf<Pair<String, String>, Int>()
+
+            db.rawQuery(
+                """
+                SELECT observation_unit_id, observation_variable_db_id, MAX(CAST(rep AS INTEGER))
+                FROM observations
+                JOIN observation_variables
+                    ON observations.observation_variable_db_id = observation_variables.internal_id_observation_variable
+                WHERE study_id = ?
+                GROUP BY observation_unit_id, observation_variable_db_id
+                """.trimIndent(),
+                arrayOf(studyId)
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    maxReps[cursor.getString(0) to cursor.getString(1)] = cursor.getInt(2)
+                }
+            }
+
+            maxReps
+
+        } ?: emptyMap()
 
         fun getNextRepeatedValue(studyId: String, obsUnit: String, traitDbId: String) =
             (getAllRepeatedValues(
@@ -773,12 +891,76 @@ class ObservationDao {
             db.delete(Observation.tableName, "${Study.FK} = ?", arrayOf(studyId))
         }.also { ObservationChangeTracker.markChanged() }
 
-        fun updateObservationModels(db: SQLiteDatabase, observations: List<ObservationModel>) {
+        /**
+         * Replaces every observation in a study with [observations], in one transaction.
+         *
+         * For bulk writes such as the generated sample field. Inserting through [insertObservation]
+         * looks the trait up and commits once per row, which for a whole field held the database
+         * long enough to stall any screen reading it. Here the trait id is given, and nothing is
+         * visible to readers until all of it is written.
+         */
+        fun replaceAllForStudy(studyId: String, observations: List<NewObservation>) = withDatabase { db ->
+
+            db.beginTransaction()
+            try {
+                db.delete(Observation.tableName, "${Study.FK} = ?", arrayOf(studyId))
+
+                observations.forEach { observation ->
+                    db.insert(Observation.tableName, null, contentValuesOf(
+                        "observation_db_id" to null,
+                        "value" to sanitizeValue(observation.value),
+                        "observation_time_stamp" to observation.timestamp.format(internalTimeFormatter),
+                        "collector" to observation.collector,
+                        "geo_coordinates" to "",
+                        "last_synced_time" to null,
+                        "rep" to observation.rep,
+                        "notes" to "",
+                        Study.FK to studyId.toInt(),
+                        ObservationUnit.FK to observation.plotId,
+                        ObservationVariable.FK to observation.traitId
+                    ))
+                }
+
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+
+        }.also { ObservationChangeTracker.markChanged() }
+
+        /**
+         * Mirrors the null-control-character stripping that [insertObservation] applies, so a value
+         * read back out of the database can be compared against the value that was submitted.
+         */
+        fun sanitizeValue(value: String?): String = (value ?: String()).filterNot { it.code == 0 }
+
+        /**
+         * Reads back the value stored under an observation's primary key.
+         * Returns null when no such row exists, which is how a write that never landed is told
+         * apart from one that saved an empty value.
+         */
+        fun getValueById(id: String): String? = withDatabase { db ->
+
+            db.rawQuery(
+                "SELECT value FROM ${Observation.tableName} WHERE ${Observation.PK} = ? LIMIT 1",
+                arrayOf(id)
+            ).use { cursor ->
+
+                if (cursor.moveToFirst()) cursor.getString(0) ?: String() else null
+            }
+        }
+
+        /**
+         * @return the number of rows actually updated, so callers can tell a no-op apart from a save
+         */
+        fun updateObservationModels(db: SQLiteDatabase, observations: List<ObservationModel>): Int {
+
+            var updated = 0
 
             observations.forEach {
 
                 val content = it.toContentValues()
-                db.update(
+                updated += db.update(
                     Observation.tableName,
                     content,
                     "${Observation.PK} = ?", arrayOf(it.internal_id_observation.toString())
@@ -786,6 +968,8 @@ class ObservationDao {
             }
 
             ObservationChangeTracker.markChanged()
+
+            return updated
         }
 
         /**
