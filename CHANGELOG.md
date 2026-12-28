@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Field sort dialog now has natural sort and serpentine options (https://github.com/PhenoApps/Field-Book/pull/1564)
 
 ### Changed
+- Field import and export now handle duplicate, blank, and conflicting column names (https://github.com/PhenoApps/Field-Book/pull/1552)
 - Field treatment factors now imported via BrAPI (https://github.com/PhenoApps/Field-Book/pull/1554)
 - Higher quality app icons (https://github.com/PhenoApps/Field-Book/pull/1548)
 
