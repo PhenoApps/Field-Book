@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Icons for BrAPI-imported traits now include a server badge (https://github.com/PhenoApps/Field-Book/pull/1551)
 - Support for GoPro videos (filename only) (https://github.com/PhenoApps/Field-Book/pull/1568)
 
 ### Changed
