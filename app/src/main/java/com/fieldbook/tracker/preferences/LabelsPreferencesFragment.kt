@@ -1,5 +1,6 @@
 package com.fieldbook.tracker.preferences
 
+import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.Bundle
 import androidx.preference.Preference
@@ -31,7 +32,12 @@ class LabelsPreferencesFragment : PreferenceFragmentCompat() {
             pref.summary = service.getSavedPrinterName() ?: getString(R.string.preferences_labels_printer_summary)
             pref.onPreferenceClickListener = Preference.OnPreferenceClickListener {
                 activity?.let { act ->
-                    if (service.checkBluetoothPermissions(act)) {
+                    if (!service.checkBluetoothPermissions(act)) return@let
+
+                    if (!service.isBluetoothEnabled()) {
+                        // paired devices are only listed while Bluetooth is on
+                        startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                    } else {
                         service.choosePrinter(act, object : com.fieldbook.tracker.utilities.BluetoothChooseCallback {
                             override fun onDeviceChosen(deviceName: String) {
                                 pref.summary = deviceName

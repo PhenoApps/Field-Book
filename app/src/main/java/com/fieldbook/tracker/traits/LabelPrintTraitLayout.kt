@@ -190,6 +190,9 @@ class LabelPrintTraitLayout : BaseTraitLayout {
 
         resolveTemplate()
 
+        // the template or the values it prints may have changed since the preview was built
+        store.assignmentsRevision.intValue++
+
         setupUi()
 
         toggleVisibility(VISIBLE)

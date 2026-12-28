@@ -45,6 +45,9 @@ fun LabelDesignCanvas(
     val currentOnElementSelected by rememberUpdatedState(onElementSelected)
     val currentOnElementMoved by rememberUpdatedState(onElementMoved)
 
+    // kept between frames so its cached codes aren't encoded again while dragging
+    val renderer = remember { ZplRendererImpl() }
+
     var scale by remember { mutableFloatStateOf(1f) }
     var labelOffsetX by remember { mutableFloatStateOf(0f) }
     var labelOffsetY by remember { mutableFloatStateOf(0f) }
@@ -258,7 +261,6 @@ fun LabelDesignCanvas(
             if (parsedLabel != null) {
                 nativeCanvas.save()
                 nativeCanvas.translate(ox, oy)
-                val renderer = ZplRendererImpl()
                 renderer.render(nativeCanvas, parsedLabel, s)
                 nativeCanvas.restore()
             }

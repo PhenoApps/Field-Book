@@ -116,11 +116,21 @@ class PrintTemplateParameter() : BaseFormatParameter(
         }
 
         override fun load(traitObject: TraitObject?): Boolean {
-            val repository = templateRepository
-            val templateId = repository.resolveTemplateId(traitObject?.printTemplateId)
+            val templateId = traitObject?.printTemplateId?.takeIf { it.isNotEmpty() }
+            val templateName = templateId?.let { templateRepository.getTemplateName(it) }
 
-            templateEditText.setText(templateId?.let { repository.getTemplateName(it) } ?: "")
-            templateEditText.tag = templateId
+            if (templateId != null && templateName != null) {
+                templateEditText.setText(templateName)
+                templateEditText.tag = templateId
+            } else {
+                // only a template the user picks is saved, otherwise the trait follows the default
+                val defaultName = templateRepository.resolveTemplateId(null)
+                    ?.let { templateRepository.getTemplateName(it) }
+                templateEditText.setText(defaultName?.let {
+                    itemView.context.getString(R.string.preferences_labels_templates_summary, it)
+                } ?: "")
+                templateEditText.tag = null
+            }
             return true
         }
 
