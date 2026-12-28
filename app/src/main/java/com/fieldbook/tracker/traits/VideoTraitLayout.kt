@@ -82,6 +82,9 @@ class VideoTraitLayout : PhotoTraitLayout {
     // advanced still-camera controls (exposure, white balance, RAW) don't apply to video
     override fun controlSettings() = CameraControlSettings.DEFAULT
 
+    // restarting the camera would cut the recording short
+    override fun isCameraBusy() = videoRecording
+
     override fun init(act: android.app.Activity) {
         super.init(act)
         videoInfoLoaded = false

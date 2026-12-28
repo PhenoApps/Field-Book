@@ -59,6 +59,9 @@ open class PhotoTraitLayout : CameraTrait {
     protected var previewHolder: ImageAdapter.PreviewViewHolder? = null
     private var isCameraActive = false
 
+    // the trait the camera was last started for, its settings are only applied when the camera is bound
+    private var cameraTraitId: String? = null
+
     constructor(context: Context?) : super(context)
     constructor(context: Context?, attrs: AttributeSet?) : super(context, attrs)
     constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) : super(
@@ -144,6 +147,7 @@ open class PhotoTraitLayout : CameraTrait {
 
         if (!isCameraActive) {
             isCameraActive = true
+            cameraTraitId = currentTrait?.id
             onSettingsChanged()
         }
     }
@@ -368,6 +372,25 @@ open class PhotoTraitLayout : CameraTrait {
 
     override fun loadLayout() {
         super.loadLayout()
+        startOrRefreshCamera()
+    }
+
+    /**
+     * Whether the camera is busy and must not be restarted, e.g. while recording a video.
+     */
+    protected open fun isCameraBusy() = false
+
+    /**
+     * Starts the camera if needed. The layout is reused between entries and between traits of the
+     * same format: the camera keeps running when only the entry changes, but it is restarted for a
+     * different trait because exposure, white balance, RAW and zoom are saved per trait.
+     */
+    private fun startOrRefreshCamera() {
+
+        if (cameraTraitId != currentTrait?.id && !isCameraBusy()) {
+            isCameraActive = false
+        }
+
         if (!isCameraActive) {
             setup()
         } else {
@@ -555,11 +578,7 @@ open class PhotoTraitLayout : CameraTrait {
 
     override fun onRefresh() {
         super.onRefresh()
-        if (!isCameraActive) {
-            setup()
-        } else {
-            updateCropRegion()
-        }
+        startOrRefreshCamera()
     }
 
     override fun refreshLock() {
