@@ -145,7 +145,16 @@ class PrintThread(private val ctx: Context, private val btName: String) : Thread
 
                 } finally {
 
-                    bc.close()
+                    //closing throws when the connection already dropped, which would crash the app
+                    try {
+
+                        bc.close()
+
+                    } catch (e: ConnectionException) {
+
+                        e.printStackTrace()
+
+                    }
                 }
             } else {
 

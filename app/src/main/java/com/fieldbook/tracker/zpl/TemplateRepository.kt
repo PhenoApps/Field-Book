@@ -3,9 +3,12 @@ package com.fieldbook.tracker.zpl
 import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.database.sqlite.SQLiteConstraintException
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
+import com.fieldbook.tracker.R
 import com.fieldbook.tracker.database.LabelTemplateTable
 import com.fieldbook.tracker.database.dao.ObservationVariableValueDao
 import com.fieldbook.tracker.database.models.TraitAttributes
@@ -13,9 +16,11 @@ import com.fieldbook.tracker.database.withDatabase
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import org.json.JSONException
 import org.json.JSONObject
+import org.phenoapps.labelprint.service.LabelPrintManager
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,13 +29,26 @@ import javax.inject.Singleton
  * Placeholder assignments are stored in SharedPreferences as JSON, keyed by template ID.
  */
 @Singleton
-class TemplateRepository @Inject constructor(private val prefs: SharedPreferences) {
+class TemplateRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val prefs: SharedPreferences
+) {
 
     companion object {
         private const val TAG = "TemplateRepository"
         const val KEY_ASSIGNMENTS_JSON = "zpl_template_assignments_by_id_json"
         const val KEY_DEFAULT_TEMPLATE_ID = "zpl_default_template_id"
         const val KEY_STUDY_ASSIGNMENTS_PREFIX = "zpl_study_template_assignments_"
+
+        // label settings saved by versions without templates
+        private const val KEY_PREVIOUS_SIZE = "SIZE"
+        private val PREVIOUS_FIELD_KEYS = mapOf(
+            "{text1}" to "TEXT",
+            "{text2}" to "TEXT2",
+            "{text3}" to "TEXT3",
+            "{text4}" to "TEXT4",
+            "{qrcode1}" to "BARCODE"
+        )
 
         /**
          * Removes the default template and all saved assignments. Call after replacing the
@@ -141,11 +159,73 @@ class TemplateRepository @Inject constructor(private val prefs: SharedPreference
      * ZplTemplateMigratorVersion22), so deleted built-ins stay deleted.
      */
     fun ensureDefaultTemplate() {
+        importPreviousSettings()
         if (getDefaultTemplateId() == null) {
             getAllTemplates().entries
                 .find { it.value == BUILT_IN_DEFAULT_TEMPLATE_NAME }
                 ?.let { setDefaultTemplateId(it.key) }
         }
+    }
+
+    /**
+     * Carries over the label size and fields chosen in versions without templates, once:
+     * the matching built-in template becomes the default, and the fields are assigned in every
+     * built-in template. Choices already made with templates are kept.
+     */
+    private fun importPreviousSettings() {
+        val size = prefs.getString(KEY_PREVIOUS_SIZE, null) ?: return
+
+        val templates = getAllTemplates()
+        // the database isn't available, try again next time
+        if (templates.isEmpty()) return
+
+        // the options were saved as displayed, in the app's language
+        val localized = localizedContext()
+        val date = localized.getString(R.string.trait_layout_print_label_date_option)
+        val blank = localized.getString(R.string.trait_layout_print_label_blank_option)
+        val detailed = localized.getString(R.string.trait_layout_print_label_detailed_text)
+
+        val assignments = PREVIOUS_FIELD_KEYS.mapNotNull { (placeholder, key) ->
+            prefs.getString(key, null)?.let { option ->
+                placeholder to when (option) {
+                    date -> LabelPrintManager.DATE_PLACEHOLDER
+                    blank -> ""
+                    else -> option
+                }
+            }
+        }.toMap()
+
+        val root = prefs.getString(KEY_ASSIGNMENTS_JSON, null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        for ((id, name) in templates) {
+            val zpl = BUILT_IN_TEMPLATES[name] ?: continue
+            if (root.has(id)) continue
+            val used = LabelPrintManager.extractPlaceholders(zpl)
+            root.put(id, JSONObject(assignments.filterKeys { it in used }))
+        }
+
+        val dimensions = if (size.startsWith("2\"")) "2×1" else "3×2"
+        val style = if (size.endsWith(detailed)) "Detailed" else "Simple"
+        val previousTemplateId = templates.entries.find { it.value == "$dimensions $style" }?.key
+
+        prefs.edit {
+            putString(KEY_ASSIGNMENTS_JSON, root.toString())
+            if (previousTemplateId != null && !prefs.contains(KEY_DEFAULT_TEMPLATE_ID)) {
+                putString(KEY_DEFAULT_TEMPLATE_ID, previousTemplateId)
+            }
+            remove(KEY_PREVIOUS_SIZE)
+            PREVIOUS_FIELD_KEYS.values.forEach { remove(it) }
+        }
+    }
+
+    /**
+     * The app's language can differ from the device's, which the application context
+     * doesn't follow before Android 13.
+     */
+    private fun localizedContext(): Context {
+        val locale = AppCompatDelegate.getApplicationLocales().get(0) ?: return context
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        return context.createConfigurationContext(configuration)
     }
 
     /**

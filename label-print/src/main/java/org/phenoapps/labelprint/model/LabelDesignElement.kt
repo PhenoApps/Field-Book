@@ -1,5 +1,7 @@
 package org.phenoapps.labelprint.model
 
+import org.phenoapps.labelprint.service.LabelPrintManager
+
 /**
  * The type of element on the visual label design canvas.
  */
@@ -16,7 +18,7 @@ enum class LabelDesignElementType {
     val isTextLike: Boolean get() = this == TEXT || this == DATE
 
     companion object {
-        const val DATE_PLACEHOLDER = "{date}"
+        const val DATE_PLACEHOLDER = LabelPrintManager.DATE_PLACEHOLDER
     }
 }
 

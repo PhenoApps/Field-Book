@@ -9,6 +9,9 @@ import java.util.*
  */
 object LabelPrintManager {
 
+    /** Prints the current date, as a placeholder or as the field assigned to another one. */
+    const val DATE_PLACEHOLDER = "{date}"
+
     /**
      * Regex pattern matching template placeholders.
      * Supports both formats:
@@ -34,12 +37,17 @@ object LabelPrintManager {
     /** Field data between ^FD and ^FS, where placeholders live. */
     private val FIELD_DATA_PATTERN = Regex("""\^FD(.*?)\^FS""", RegexOption.DOT_MATCHES_ALL)
 
+    /** A QR code or barcode field with nothing to encode. */
+    private val EMPTY_CODE_PATTERN =
+        Regex("""\^B[CQ][^^]*(?:\^FH[^^]*)?\^FD(?:[HQML]?A,)?\^FS""")
+
     /** Hex escape indicator used with ^FH (the ZPL default). */
     private const val HEX_INDICATOR = '_'
 
     /**
      * Resolves all placeholders in a ZPL template using the provided assignments map,
      * date placeholders resolve to the current date. Unassigned placeholders are left as is.
+     * QR codes and barcodes that end up empty are removed.
      *
      * Values are data, so ZPL command characters in them (^ and ~) are hex escaped:
      * the field gets ^FH, and underscores already in the field are escaped to keep their meaning.
@@ -81,7 +89,7 @@ object LabelPrintManager {
             resolved.append(if (addHex) tail.hexEscape(onlyIndicator = true) else tail)
 
             (if (addHex) "^FH^FD" else "^FD") + resolved + "^FS"
-        }
+        }.replace(EMPTY_CODE_PATTERN, "^FS")
     }
 
     private fun String.hasZplCommandChars() = contains('^') || contains('~')

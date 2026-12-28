@@ -48,7 +48,8 @@ class LabelPrintService @Inject constructor(
 
         /**
          * The value a placeholder's assigned field option prints for a plot: the field name,
-         * an observation unit attribute, or the latest observation of a trait.
+         * the current date, an observation unit attribute, or the latest observation of a trait.
+         * An empty option prints blank.
          */
         fun resolveFieldValue(
             fieldOption: String,
@@ -61,6 +62,8 @@ class LabelPrintService @Inject constructor(
             context: Context? = null
         ): String {
             return when (fieldOption) {
+                "" -> ""
+                LabelPrintManager.DATE_PLACEHOLDER -> LabelPrintManager.currentDateString()
                 fieldNameLabel -> fieldName
                 else -> {
                     val attrValue = observationUnitAttributes[fieldOption]

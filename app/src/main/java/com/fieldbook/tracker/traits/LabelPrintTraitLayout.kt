@@ -96,8 +96,9 @@ class LabelPrintTraitLayout : BaseTraitLayout {
                 activity.runOnUiThread {
                     triggerTts(context.getString(R.string.trait_print_label_success))
 
-                    // the user may have moved on (e.g. auto switch plot) before the printer responded
-                    if (plotId == currentRange?.uniqueId && traitId == currentTrait?.id) {
+                    // the user may have moved on before the printer responded
+                    val isCurrent = plotId == currentRange?.uniqueId && traitId == currentTrait?.id
+                    if (isCurrent) {
                         collectInputView?.text = cumulativeCount.toString()
                         collectInputView?.setTextColor(displayColor.toColorInt())
                         collectInputView?.markObservationSaved()
@@ -108,6 +109,8 @@ class LabelPrintTraitLayout : BaseTraitLayout {
                     activity.refreshInfoBarAdapter()
 
                     if (::store.isInitialized) store.assignmentsRevision.intValue++
+
+                    if (isCurrent) currentTrait?.let { handleAutoSwitchToNextPlot(it) }
                 }
             }
         }
@@ -181,10 +184,6 @@ class LabelPrintTraitLayout : BaseTraitLayout {
         store.currentPlotIdState.value = currentRange?.uniqueId
         refreshPrinterConnectionState()
 
-        if (!store.isPrinterConnected.value && !service.getSavedPrinterName().isNullOrEmpty()) {
-            connectToPrinter(false)
-        }
-
         val studyId = prefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0)
         val attributes = database.getAllObservationUnitAttributeNames(studyId)
         store.buildFieldOptions(context, attributes)
@@ -232,7 +231,7 @@ class LabelPrintTraitLayout : BaseTraitLayout {
                     onSettingsClick = { store.showConfigDialog.value = true },
                     onConnectClick = {
                         store.isManualDisconnected.value = false
-                        connectToPrinter(forceChooser = true)
+                        connectToPrinter()
                     },
                     onPreviewClick = showFields,
                     isPrinterConnected = store.isPrinterConnected.value,
@@ -253,7 +252,7 @@ class LabelPrintTraitLayout : BaseTraitLayout {
                         isPrinterConnected = store.isPrinterConnected.value,
                         onConnectClick = {
                             store.isManualDisconnected.value = false
-                            connectToPrinter(forceChooser = true)
+                            connectToPrinter()
                         },
                         onDisconnectClick = { disconnectPrinter() },
                         onCalibrate = { calibratePrinter() },
@@ -285,7 +284,10 @@ class LabelPrintTraitLayout : BaseTraitLayout {
                         onConfirm = {
                             store.templateIdState.value?.let { id ->
                                 val studyId = prefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0)
-                                templateRepository.saveAssignments(studyId, id, currentAssignments)
+                                // fields left empty are saved as blank, so they aren't asked for again
+                                templateRepository.saveAssignments(
+                                    studyId, id, placeholders.associateWith { "" } + currentAssignments
+                                )
                             }
                             store.fieldAssignments.clear()
                             store.assignmentsRevision.intValue++
@@ -318,8 +320,13 @@ class LabelPrintTraitLayout : BaseTraitLayout {
         dialog.show(activity.supportFragmentManager, "labelFieldAttributeChooser")
     }
 
+    /**
+     * Asks for Bluetooth to be turned on, or for a paired printer to use.
+     * Only call this when the user asks to connect: both prompts pause Collect, and the layout
+     * loads again when it resumes.
+     */
     @SuppressLint("MissingPermission")
-    private fun connectToPrinter(forceChooser: Boolean = false) {
+    private fun connectToPrinter() {
         val activity = mActivity ?: return
         if (!service.checkBluetoothPermissions(activity)) return
 
@@ -328,17 +335,13 @@ class LabelPrintTraitLayout : BaseTraitLayout {
             return
         }
 
-        if (forceChooser || service.getSavedPrinterName().isNullOrEmpty()) {
-            service.choosePrinter(
-                activity,
-                object : com.fieldbook.tracker.utilities.BluetoothChooseCallback {
-                    override fun onDeviceChosen(deviceName: String) {
-                        activity.runOnUiThread { refreshPrinterConnectionState() }
-                    }
-                })
-        } else {
-            refreshPrinterConnectionState()
-        }
+        service.choosePrinter(
+            activity,
+            object : com.fieldbook.tracker.utilities.BluetoothChooseCallback {
+                override fun onDeviceChosen(deviceName: String) {
+                    activity.runOnUiThread { refreshPrinterConnectionState() }
+                }
+            })
     }
 
     @SuppressLint("MissingPermission")
@@ -382,6 +385,15 @@ class LabelPrintTraitLayout : BaseTraitLayout {
         val templateZpl = templateId?.let { templateRepository.getTemplate(it) }
         if (templateId == null || templateZpl == null) {
             Toast.makeText(context, R.string.label_print_no_template, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // an unassigned field would print its placeholder
+        val studyId = prefs.getInt(GeneralKeys.SELECTED_FIELD_ID, 0)
+        val assignments = templateRepository.getAssignments(studyId, templateId)
+        if (LabelPrintManager.extractPlaceholders(templateZpl).any { it !in assignments }) {
+            Toast.makeText(context, R.string.label_fields_unassigned, Toast.LENGTH_LONG).show()
+            store.showFieldDialog.value = true
             return
         }
 

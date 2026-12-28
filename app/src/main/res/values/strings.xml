@@ -916,6 +916,7 @@
     <string name="label_config_template">Template</string>
     <string name="label_fields_title">Label Fields</string>
     <string name="label_fields_select">Select…</string>
+    <string name="label_fields_unassigned">Choose what to print in each field, fields left empty print blank.</string>
     <string name="label_config_template_required">Choose a label template</string>
     <string name="zpl_template_create_new">＋ Create New</string>
 
