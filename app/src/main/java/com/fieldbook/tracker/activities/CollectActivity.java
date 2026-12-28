@@ -1106,6 +1106,7 @@ public class CollectActivity extends ThemedActivity
             Utils.makeToast(this, getString(R.string.act_trait_editor_no_traits_exist));
             setResult(RESULT_CANCELED);
             finish();
+            return;
         }
 
         traitBox.initialize(visibleTraits);
@@ -1139,16 +1140,9 @@ public class CollectActivity extends ThemedActivity
 
         // search moveto
         if (command.equals("search")) {
-            for (int j = 1; j <= plotIndices.length; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-
-                RangeObject ro = rangeBox.getCRange();
-
-                //issue #634 fix for now to check the search query by plot_id which should be the unique id
-                if (Objects.equals(ro.uniqueId, searchUnique)) {
-                    moveToResultCore(j);
-                    return true;
-                }
+            //issue #634 fix for now to check the search query by plot_id which should be the unique id
+            if (moveToUniqueId(plotIndices, searchUnique, -1)) {
+                return true;
             }
         }
 
@@ -1190,18 +1184,8 @@ public class CollectActivity extends ThemedActivity
 
         //move to plot id
         if (command.equals("id")) {
-            int rangeSize = plotIndices.length;
-            for (int j = 1; j <= rangeSize; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-
-                if (rangeBox.getCRange().uniqueId.equals(data)) {
-
-                    if (trait == -1) {
-                        moveToResultCore(j);
-                    } else moveToResultCore(j, trait);
-
-                    return true;
-                }
+            if (moveToUniqueId(plotIndices, data, trait)) {
+                return true;
             }
         }
 
@@ -1223,28 +1207,16 @@ public class CollectActivity extends ThemedActivity
                     Utils.makeToast(this, getString(R.string.search_multiple_matches_found, matchingUnits.length));
                 }
 
-                for (int j = 1; j <= plotIndices.length; j++) {
-                    rangeBox.setRangeByIndex(j - 1);
-                    RangeObject ro = rangeBox.getCRange();
-
-                    if (ro.uniqueId.equals(matchingObsUnitId)) {
-                        moveToResultCore(j);
-                        return true;
-                    }
+                if (moveToUniqueId(plotIndices, matchingObsUnitId, -1)) {
+                    return true;
                 }
             }
 
             // Fallback: check if the barcode directly matches a plot_id
             Log.d("Field Book", "Falling back to direct plot_id matching");
-            for (int j = 1; j <= plotIndices.length; j++) {
-                rangeBox.setRangeByIndex(j - 1);
-                RangeObject ro = rangeBox.getCRange();
-
-                if (ro.uniqueId.equals(data)) {
-                    Log.d("Field Book", "Direct match found at index: " + j);
-                    moveToResultCore(j);
-                    return true;
-                }
+            if (moveToUniqueId(plotIndices, data, -1)) {
+                Log.d("Field Book", "Direct match found for: " + data);
+                return true;
             }
 
             // Check other fields if we didn't find it in the current field
@@ -1305,6 +1277,40 @@ public class CollectActivity extends ThemedActivity
         if (!suppressReactions) {
             soundHelper.playError();
             Utils.makeToast(getApplicationContext(), getString(R.string.main_toolbar_moveto_no_match));
+        }
+
+        return false;
+    }
+
+    /**
+     * Moves to the first plot (in range order) whose unique id equals uniqueId.
+     * Resolves the plot with one query; walking every plot and loading its range to compare
+     * was O(plots) queries on the main thread and caused ANRs on large fields.
+     * @param trait the trait index to select, or -1 to keep the current trait
+     * @return true if a matching plot was found and moved to
+     */
+    private boolean moveToUniqueId(int[] plotIndices, String uniqueId, int trait) {
+
+        String uniqueName = preferences.getString(GeneralKeys.UNIQUE_NAME, "");
+
+        if (uniqueId == null || uniqueName == null || uniqueName.isEmpty()) return false;
+
+        Set<Integer> ids = database.getObservationUnitIdsByUniqueValue(uniqueName, uniqueId);
+
+        if (ids.isEmpty()) return false;
+
+        for (int j = 0; j < plotIndices.length; j++) {
+
+            if (ids.contains(plotIndices[j])) {
+
+                rangeBox.setRangeByIndex(j);
+
+                if (trait == -1) {
+                    moveToResultCore(j + 1);
+                } else moveToResultCore(j + 1, trait);
+
+                return true;
+            }
         }
 
         return false;
@@ -1957,7 +1963,7 @@ public class CollectActivity extends ThemedActivity
 
             sequence.start();
         } else if (itemId == searchId) {
-            SearchDialog searchdialog = new SearchDialog(this, this);
+            SearchDialog searchdialog = new SearchDialog();
             searchdialog.show(getSupportFragmentManager(), "DialogTag");
         } else if (itemId == resourcesId) {
             TraitObject currentTrait = getCurrentTrait();
@@ -1979,8 +1985,10 @@ public class CollectActivity extends ThemedActivity
                 }
             }
         } else if (itemId == nextEmptyPlotId) {
-            rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
-            refreshMain();
+            if (rangeBox.allowNavigation()) {
+                rangeBox.setPaging(rangeBox.movePaging(rangeBox.getPaging(), 1, true));
+                refreshMain();
+            }
         } else if (itemId == jumpToPlotId) {
             MoveToUniqueIdMode moveToUniqueIdMode = MoveToUniqueIdMode.Companion.fromValue(
                     preferences.getString(PreferenceKeys.MOVE_TO_UNIQUE_ID, MoveToUniqueIdMode.DEFAULT.getValue())
@@ -2351,6 +2359,9 @@ public class CollectActivity extends ThemedActivity
                 .setView(layout);
 
         builder.setPositiveButton(getString(R.string.dialog_go), (dialog, which) -> {
+            if (!rangeBox.allowNavigation()) {
+                return;
+            }
             inputPlotId = barcodeId.getText().toString();
             rangeBox.setAllRangeID();
             int[] rangeID = rangeBox.getRangeID();

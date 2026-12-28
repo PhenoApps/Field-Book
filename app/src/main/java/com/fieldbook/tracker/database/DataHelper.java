@@ -52,6 +52,7 @@ import org.phenoapps.utils.BaseDocumentTreeUtil;
 import org.threeten.bp.OffsetDateTime;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -66,16 +67,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
+import javax.inject.Singleton;
 
 import dagger.hilt.android.qualifiers.ApplicationContext;
 
 /**
  * All database related functions are here
  */
+@Singleton
 public class DataHelper {
 
     public static final int DATABASE_VERSION = ObservationMediaMigratorVersion21.VERSION;
@@ -84,9 +88,19 @@ public class DataHelper {
     private static final String TAG = "Field Book";
     public static final String TIME_FORMAT_PATTERN = "yyyy-MM-dd HH:mm:ss.SSSZZZZZ";
     private Context context;
-    private SimpleDateFormat timeStamp;
 
     private OpenHelper openHelper;
+
+    // one open helper per process, separate helpers each open their own connection to the same
+    // file and block each other on file locks (WAL is disabled), which hangs the main thread
+    private static OpenHelper sharedOpenHelper;
+
+    private static synchronized OpenHelper getSharedOpenHelper(DataHelper helper) {
+        if (sharedOpenHelper == null) {
+            sharedOpenHelper = new OpenHelper(helper);
+        }
+        return sharedOpenHelper;
+    }
 
     private SharedPreferences preferences;
 
@@ -99,24 +113,19 @@ public class DataHelper {
     private final SpectralRepository proto = new SpectralRepository(spectralDao, protocolDao, deviceDao, uriDao);
     private final SpectralFileProcessor spectralFileProcessor = new SpectralFileProcessor(this, proto);
 
-    private SearchQueryBuilder queryBuilder;
-
     private final GroupDao studyGroupDao = new GroupDao(GroupsTable.Type.STUDY);
 
     @Inject
     public DataHelper(@ApplicationContext Context context) {
         try {
-            this.context = context;
+            // the shared open helper outlives callers, don't let it hold an activity
+            Context appContext = context.getApplicationContext();
+            this.context = appContext != null ? appContext : context;
 
-            preferences = PreferenceManager.getDefaultSharedPreferences(context);
+            preferences = PreferenceManager.getDefaultSharedPreferences(this.context);
 
-            queryBuilder = new SearchQueryBuilder(preferences, this);
-
-            openHelper = new OpenHelper(this);
+            openHelper = getSharedOpenHelper(this);
             db = openHelper.getWritableDatabase();
-
-            timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN,
-                    Locale.getDefault());
 
             missingPhoto = BitmapFactory.decodeResource(context.getResources(), R.drawable.trait_photo_missing);
 
@@ -341,7 +350,8 @@ public class DataHelper {
     }
 
     public String getSearchQuery(List<SearchDialogDataModel> dataSet) {
-        return queryBuilder.buildSearchQuery(dataSet);
+        // built per search, the builder caches the current field's id column names
+        return new SearchQueryBuilder(preferences, this).buildSearchQuery(dataSet);
     }
 
     /**
@@ -727,9 +737,13 @@ public class DataHelper {
         return StudyDao.Companion.getAllFieldObjects(sortOrder);
     }
 
+    /**
+     * Loads a study without its trait details. No caller of this overload reads them, and loading
+     * them reads every observation value in the study (FieldDetailFragment loads them itself).
+     */
     public FieldObject getFieldObject(Integer studyId) {
 
-        return getFieldObject(studyId, true);
+        return getFieldObject(studyId, false);
     }
 
     /**
@@ -914,6 +928,26 @@ public class DataHelper {
      * between ranges on screen
      * //TODO add catch here for sqlite error
      */
+    /**
+     * For each observation unit in the study, the ids of the given traits that have a value.
+     */
+    public Map<Integer, Set<String>> getCollectedTraitIdsByUnit(int studyId, List<String> traitIds) {
+
+        open();
+
+        return ObservationDao.Companion.getCollectedTraitIdsByUnit(studyId, traitIds);
+    }
+
+    /**
+     * Returns the observation unit ids in the current field whose unique id column equals value.
+     */
+    public Set<Integer> getObservationUnitIdsByUniqueValue(String uniqueName, String value) {
+
+        open();
+
+        return ObservationUnitPropertyDao.Companion.getIdsByUniqueValue(uniqueName, value);
+    }
+
     public RangeObject getRange(String first, String second, String unique, int id) {
 
         open();
@@ -1109,7 +1143,6 @@ public class DataHelper {
         open();
         StudyDao.Companion.updateStudyAlias(studyId, newName);
         preferences.edit().putString(GeneralKeys.FIELD_ALIAS, newName).apply();
-        close();
     }
 
     /**
@@ -1222,7 +1255,10 @@ public class DataHelper {
 
         open();
 
-        return StudyDao.Companion.createField(e, timeStamp.format(Calendar.getInstance().getTime()), columns, fromBrapi);
+        String timeStamp = new SimpleDateFormat(TIME_FORMAT_PATTERN, Locale.getDefault())
+                .format(Calendar.getInstance().getTime());
+
+        return StudyDao.Companion.createField(e, timeStamp, columns, fromBrapi);
     }
 
     public void createFieldData(int studyId, List<String> columns, List<String> data) {
@@ -1237,7 +1273,14 @@ public class DataHelper {
      */
 
     public void deleteDatabase() {
+
+        // the connection is shared and outlives the activities, left open it would keep
+        // reading and writing the deleted file until the process ends
+        close();
+
         context.deleteDatabase(DATABASE_NAME);
+
+        open();
     }
 
     /**
@@ -1300,11 +1343,13 @@ public class DataHelper {
     public void exportDatabase(Context ctx, String filename) throws IOException {
         String internalDbPath = getDatabasePath(this.context);
 
-        close();
+        File snapshot = null;
 
         try {
 
-            File oldDb = new File(internalDbPath);
+            // Snapshot the db file without closing the shared connection. This runs on a background
+            // thread (CollectActivity.onPause), and closing would crash any other thread mid-query.
+            snapshot = snapshotDatabase(internalDbPath);
 
             DocumentFile databaseDir = BaseDocumentTreeUtil.Companion.getDirectory(ctx, R.string.dir_database);
 
@@ -1349,7 +1394,7 @@ public class DataHelper {
                 OutputStream outputStream = context.getContentResolver().openOutputStream(zipFile.getUri());
                 if (backupDatabaseFile != null && backupPreferenceFile != null) {
 
-                    BaseDocumentTreeUtil.Companion.copy(context, DocumentFile.fromFile(oldDb), backupDatabaseFile);
+                    BaseDocumentTreeUtil.Companion.copy(context, DocumentFile.fromFile(snapshot), backupDatabaseFile);
 
                     if (outputStream != null){
                         ZipUtil.Companion.zip(context, new DocumentFile[] { backupDatabaseFile, backupPreferenceFile }, outputStream);
@@ -1373,11 +1418,47 @@ public class DataHelper {
 
         } finally {
 
-            open();
+            if (snapshot != null && snapshot.exists()) {
+                snapshot.delete();
+            }
+        }
+    }
 
+    /**
+     * Copies the database file to a temp file in the cache dir and returns it.
+     * The copy is taken inside an exclusive transaction so no other thread can write mid-copy;
+     * WAL is disabled, so the main file holds every committed change.
+     * The local copy keeps the lock short; the slower storage-access-framework copy happens after.
+     */
+    private File snapshotDatabase(String internalDbPath) throws IOException {
+
+        File snapshot = File.createTempFile("fieldbook_backup", ".db", context.getCacheDir());
+
+        // db is not yet assigned when this runs from onUpgrade, where the file is already safe to copy
+        SQLiteDatabase lockDb = db;
+        boolean locked = lockDb != null && lockDb.isOpen();
+
+        if (locked) {
+            lockDb.beginTransaction();
         }
 
-        open();
+        try (InputStream in = new FileInputStream(internalDbPath);
+             OutputStream out = new FileOutputStream(snapshot)) {
+
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+
+        } finally {
+
+            if (locked) {
+                lockDb.endTransaction();
+            }
+        }
+
+        return snapshot;
     }
 
     public static String getDatabasePath(Context context) {
@@ -1567,6 +1648,16 @@ public class DataHelper {
             db.rawQuery("PRAGMA foreign_keys=ON;", null).close();
 
             observationVariableAttributeViewCreator.createViews(db);
+
+            //the field table persists between launches, index tables created before the index existed
+            try (Cursor c = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    new String[] { Migrator.sObservationUnitPropertyViewName })) {
+                if (c.moveToFirst()) {
+                    StudyDao.Companion.createObservationUnitPropertyIndex(db);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to index ObservationUnitProperty", e);
+            }
         }
 
         @Override
